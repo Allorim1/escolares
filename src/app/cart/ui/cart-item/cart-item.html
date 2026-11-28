@@ -1,46 +1,27 @@
 <div class="cart-item">
   <img
-    [src]="productCartItem().product.image"
+    [src]="productCartItem().product.imageThumb || productCartItem().product.image"
     [alt]="productCartItem().product.title"
     class="item-image"
+    loading="lazy"
+    decoding="async"
   />
 
   <div class="item-details">
     <h4 class="item-title">{{ productCartItem().product.title }}</h4>
+    @if (productCartItem().variantLabel || productCartItem().colorNombre) {
+      <p class="item-variant">Variante: {{ productCartItem().variantLabel || productCartItem().colorNombre }}</p>
+    }
     <p class="item-price" [innerHTML]="formatPrice(productCartItem().product.price)"></p>
   </div>
 
   <div class="item-quantity">
-    <button
-      class="qty-btn"
-      (click)="decrease.emit(productCartItem())"
-      [disabled]="productCartItem().quantity <= 1"
-    >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-      >
-        <path d="M5 12h14" />
-      </svg>
+    <button class="qty-btn" (click)="decrease.emit(productCartItem())" [disabled]="productCartItem().quantity <= 1">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14" /></svg>
     </button>
     <span class="qty-value">{{ productCartItem().quantity }}</span>
     <button class="qty-btn" (click)="increase.emit(productCartItem())">
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-      >
-        <path d="M12 5v14M5 12h14" />
-      </svg>
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14" /></svg>
     </button>
   </div>
 
@@ -49,30 +30,10 @@
   </div>
 
   <button class="save-later-btn" (click)="saveForLater.emit(productCartItem().product)" title="Guardar para más tarde">
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-    >
-      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-    </svg>
+    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" /></svg>
   </button>
 
-  <button class="remove-btn" (click)="remove.emit(productCartItem().product.id)" title="Eliminar">
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-    >
-      <path d="M18 6L6 18M6 6l12 12" />
-    </svg>
+  <button class="remove-btn" (click)="remove.emit(cartKey())" title="Eliminar">
+    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12" /></svg>
   </button>
 </div>

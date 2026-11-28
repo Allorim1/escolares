@@ -67,6 +67,7 @@ export class AdminPedidos implements OnInit, OnDestroy {
   loading = signal(true);
   selectedOrder = signal<Order | null>(null);
   filterStatus = signal('todos');
+  queueFilter = signal<'todos'|'sin_asignar'|'reasignar'|'incidencia'>('todos');
   searchTerm = signal('');
   paginaActual = signal(1);
   readonly pageSize = 8;
@@ -103,6 +104,7 @@ export class AdminPedidos implements OnInit, OnDestroy {
     repartidorUsers = signal<DeliveryPerson[]>([]);
     selectedDeliveryPersonId = signal('');
     assignDeliveryError = signal('');
+  assignDeliveryReason = signal('');
     isAssigningDelivery = signal(false);
     loadingDeliveryPersons = signal(false);
 
@@ -120,6 +122,13 @@ export class AdminPedidos implements OnInit, OnDestroy {
   isLoadingMessages = signal(false);
   isSendingMessage = signal(false);
   messagesError = signal('');
+  showIncidentModal = signal(false);
+  incidentType = signal<'cliente_ausente'|'direccion_incorrecta'|'rechazo'|'danado'|'otro'>('otro');
+  incidentReason = signal('');
+  incidentNote = signal('');
+  incidentResolution = signal<'reprogramar'|'devolver'|'cancelar'|''>('');
+  incidentError = signal('');
+  isReportingIncident = signal(false);
 
   statusOptions = [
     { value: 'todos', label: 'Todos' },
@@ -421,6 +430,11 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
 
   onFilterStatusChange(status: string) {
     this.filterStatus.set(status);
+    this.paginaActual.set(1);
+  }
+
+  onQueueFilterChange(queue: 'todos'|'sin_asignar'|'reasignar'|'incidencia') {
+    this.queueFilter.set(queue);
     this.paginaActual.set(1);
   }
 
@@ -775,14 +789,14 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
   openAssignDeliveryModal() {
     this.showAssignDeliveryModal.set(true);
     this.assignDeliveryError.set('');
+    this.assignDeliveryReason.set('');
     this.selectedDeliveryPersonId.set(this.selectedOrder()?.deliveryPersonId || '');
-    if (this.deliveryPersons().length === 0) {
-      this.loadDeliveryPersons();
-    }
+    if (this.deliveryPersons().length === 0) this.loadDeliveryPersons();
   }
 
   closeAssignDeliveryModal() {
     this.showAssignDeliveryModal.set(false);
+    this.assignDeliveryReason.set('');
   }
 
   assignDeliveryPerson() {
@@ -792,16 +806,19 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
     if (!order) return;
     const selectedPerson = this.getAvailableDeliveryPersons().find(p => p.id === selectedId);
     if (!selectedPerson) { this.assignDeliveryError.set('Repartidor no encontrado'); return; }
+    const isReassign = !!order.deliveryPersonId && order.deliveryPersonId !== selectedId;
+    const motivo = this.assignDeliveryReason().trim();
+    if (isReassign && !motivo) { this.assignDeliveryError.set('Indica el motivo de reasignación'); return; }
 
     this.isAssigningDelivery.set(true);
     this.assignDeliveryError.set('');
-    this.ordersBackend.assignDelivery(order.id, selectedPerson.id, selectedPerson.nombre).subscribe({
+    this.ordersBackend.assignDelivery(order.id, selectedPerson.id, selectedPerson.nombre, motivo).subscribe({
       next: (updatedOrder) => {
         this.isAssigningDelivery.set(false);
         this.closeAssignDeliveryModal();
         this.loadOrders();
         if (this.selectedOrder()?.id === order.id) this.selectedOrder.set(updatedOrder);
-        this.notificationService.success('Pedidos', 'Repartidor asignado correctamente');
+        this.notificationService.success('Pedidos', isReassign ? 'Repartidor reasignado correctamente' : 'Repartidor asignado correctamente');
       },
       error: (err: HttpErrorResponse) => {
         this.isAssigningDelivery.set(false);
@@ -836,6 +853,20 @@ closeDeliveryPersonModal() {
      this.showDeliveryPersonModal.set(false);
      this.selectedDeliveryPerson.set(null);
    }
+
+  openIncidentModal() { this.showIncidentModal.set(true); this.incidentReason.set(''); this.incidentNote.set(''); this.incidentType.set('otro'); this.incidentResolution.set(''); this.incidentError.set(''); }
+  closeIncidentModal() { this.showIncidentModal.set(false); }
+  reportIncident() {
+    const order = this.selectedOrder();
+    if (!order) return;
+    const reason = this.incidentReason().trim();
+    if (!reason) { this.incidentError.set('Indica el motivo de la incidencia'); return; }
+    this.isReportingIncident.set(true); this.incidentError.set('');
+    this.ordersBackend.reportIncident(order.id, { type: this.incidentType(), reason, note: this.incidentNote().trim() || undefined, resolution: this.incidentResolution() || undefined }).subscribe({
+      next: (updated) => { this.isReportingIncident.set(false); this.closeIncidentModal(); this.loadOrders(); this.selectedOrder.set(updated); this.notificationService.success('Pedidos', 'Incidencia registrada'); },
+      error: (err) => { this.isReportingIncident.set(false); this.incidentError.set(err?.error?.error || 'No se pudo registrar incidencia'); }
+    });
+  }
 
    closeOrderMapModal() {
      this.openOrderMapModal.set(null);

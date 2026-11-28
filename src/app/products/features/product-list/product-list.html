@@ -26,7 +26,7 @@
           <span class="sidebar-brand-label">Marca</span>
           <div class="sidebar-brand-row">
             <span class="current-brand">{{ currentBrand() }}</span>
-            <a routerLink="/products" class="sidebar-brand-clear" (click)="filterBrand.set(''); currentBrand.set('')">Quitar</a>
+            <a routerLink="/products" class="sidebar-brand-clear" (click)="onBrandChange('')">Quitar</a>
           </div>
         </div>
       }
@@ -34,9 +34,9 @@
       <div class="sidebar-section">
         <h4 class="sidebar-title">Categoría</h4>
         <ul class="category-list">
-          <li><button class="category-item" [class.active]="!filterCategory()" (click)="filterCategory.set(''); productsState.reset()">Todas</button></li>
+          <li><button class="category-item" [class.active]="!filterCategory()" (click)="onCategoryChange('')">Todas</button></li>
           @for (cat of categories(); track cat) {
-            <li><button class="category-item" [class.active]="filterCategory() === cat" (click)="filterCategory.set(cat); productsState.reset()">{{ cat }}</button></li>
+            <li><button class="category-item" [class.active]="filterCategory() === cat" (click)="onCategoryChange(cat)">{{ cat }}</button></li>
           }
         </ul>
       </div>
@@ -45,9 +45,9 @@
         <h4 class="sidebar-title">Precio (USD)</h4>
         <p class="price-hint">${{ priceRange().min }} – ${{ priceRange().max }}</p>
         <div class="price-inputs-row">
-          <div class="filter-group compact"><label for="priceMinUsd">Mín</label><input type="number" id="priceMinUsd" [ngModel]="filterPriceMin()" (ngModelChange)="filterPriceMin.set($event ? $event : null); productsState.reset()" [min]="priceRange().min" [max]="priceRange().max" placeholder="Min" /></div>
+          <div class="filter-group compact"><label for="priceMinUsd">Mín</label><input type="number" id="priceMinUsd" [ngModel]="filterPriceMin()" (ngModelChange)="onMinPriceChange($event ? $event : null)" [min]="priceRange().min" [max]="priceRange().max" placeholder="Min" /></div>
           <span class="price-sep">—</span>
-          <div class="filter-group compact"><label for="priceMaxUsd">Máx</label><input type="number" id="priceMaxUsd" [ngModel]="filterPriceMax()" (ngModelChange)="filterPriceMax.set($event ? $event : null); productsState.reset()" [min]="priceRange().min" [max]="priceRange().max" placeholder="Max" /></div>
+          <div class="filter-group compact"><label for="priceMaxUsd">Máx</label><input type="number" id="priceMaxUsd" [ngModel]="filterPriceMax()" (ngModelChange)="onMaxPriceChange($event ? $event : null)" [min]="priceRange().min" [max]="priceRange().max" placeholder="Max" /></div>
         </div>
       </div>
 
@@ -55,9 +55,9 @@
         <h4 class="sidebar-title">Precio (Bs)</h4>
         <p class="price-hint">Bs. {{ priceRangeBs().min }} – Bs. {{ priceRangeBs().max }}</p>
         <div class="price-inputs-row">
-          <div class="filter-group compact"><label for="priceMinBs">Mín</label><input type="number" id="priceMinBs" [ngModel]="filterPriceMinBs()" (ngModelChange)="filterPriceMinBs.set($event ? $event : null); productsState.reset()" [min]="priceRangeBs().min" [max]="maxPriceBs()" placeholder="Min" /></div>
+          <div class="filter-group compact"><label for="priceMinBs">Mín</label><input type="number" id="priceMinBs" [ngModel]="filterPriceMinBs()" (ngModelChange)="onMinPriceBsChange($event ? $event : null)" [min]="priceRangeBs().min" [max]="maxPriceBs()" placeholder="Min" /></div>
           <span class="price-sep">—</span>
-          <div class="filter-group compact"><label for="priceMaxBs">Máx</label><input type="number" id="priceMaxBs" [ngModel]="filterPriceMaxBs()" (ngModelChange)="filterPriceMaxBs.set($event ? $event : null); productsState.reset()" [min]="priceRangeBs().min" [max]="maxPriceBs()" placeholder="Max" /></div>
+          <div class="filter-group compact"><label for="priceMaxBs">Máx</label><input type="number" id="priceMaxBs" [ngModel]="filterPriceMaxBs()" (ngModelChange)="onMaxPriceBsChange($event ? $event : null)" [min]="priceRangeBs().min" [max]="maxPriceBs()" placeholder="Max" /></div>
         </div>
       </div>
     </aside>
@@ -75,13 +75,13 @@
               type="text"
               id="search"
               [ngModel]="filterText()"
-              (ngModelChange)="filterText.set($event); productsState.reset()"
+              (ngModelChange)="onSearchChange($event)"
               placeholder="Buscar productos..."
             />
           </div>
           <div class="filter-group">
             <label for="sortOption">Ordenar por</label>
-            <select id="sortOption" [ngModel]="sortOption()" (ngModelChange)="sortOption.set($event); productsState.reset()">
+            <select id="sortOption" [ngModel]="sortOption()" (ngModelChange)="onSortChange($event)">
               <option value="relevance">Relevancia</option>
               <option value="price-asc">Precio: menor a mayor</option>
               <option value="price-desc">Precio: mayor a menor</option>
@@ -133,7 +133,7 @@
               <div class="oferta-badge">OFERTA -{{ getDescuento(product) }}%</div>
             }
             <a class="card-link" [routerLink]="[product.id]" [attr.aria-label]="'Ver detalle de ' + product.title">
-              <div class="card-img-wrap"><img [src]="product.image" loading="lazy" [alt]="product.title" class="card-img" style="width:100%; height:190px; object-fit:contain; background:#f8f8f8; padding:.75rem; display:block;" /></div>
+              <div class="card-img-wrap"><img [src]="product.imageThumb || product.imageMedium || product.image" [attr.srcset]="(product.imageThumb ? product.imageThumb + ' 480w, ' : '') + (product.imageMedium ? product.imageMedium + ' 1200w, ' : '') + (product.image ? product.image + ' 1600w' : '')" sizes="(max-width: 640px) 50vw, (max-width: 1100px) 33vw, 20vw" loading="lazy" decoding="async" [alt]="product.title" class="card-img" style="width:100%; height:190px; object-fit:contain; background:#f8f8f8; padding:.75rem; display:block;" /></div>
               <div class="card-body" style="padding:.85rem; display:flex; flex-direction:column; flex:1;">
                 <h3 class="card-title" style="font-size:.9rem; font-weight:600; margin:0 0 .35rem; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-transform:capitalize;">{{ product.title }}</h3>
                 <p class="card-text" style="font-size:.78rem; color:#666; margin:0 0 .5rem; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:2.4em;">{{ product.description }}</p>
@@ -204,11 +204,11 @@
             class="modal-product-image" [class.modal-img-fade]="modalImgFade()" 
             [style]="getZoomStyle()"
           />
-          @if (product.images && product.images.length > 0) {
+          @if ((product.images?.length || 0) > 1) {
             <div class="modal-thumbnails" style="display: flex; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap;">
-              @for (img of product.images; track img) {
+              @for (img of (product.images || []); track img; let i = $index) {
                 <button type="button" class="modal-thumbnail-btn" (click)="setModalImage(img)" [attr.aria-label]="'Ver imagen de ' + product.title" [style.border-color]="(modalImage() || product.image) === img ? '#1d63c1' : 'transparent'" [style.opacity]="(modalImage() || product.image) === img ? '1' : '.72'" style="padding:0;border:2px solid transparent;border-radius:4px;background:none;cursor:pointer;transition:opacity .15s ease,border-color .15s ease;">
-                  <img [src]="img" [alt]="product.title" class="modal-thumbnail" style="width:50px; height:50px; object-fit:cover; border-radius:4px; display:block;" />
+                  <img [src]="product.imageThumbs?.[i] || img" [alt]="product.title" class="modal-thumbnail" loading="lazy" decoding="async" width="50" height="50" style="width:50px; height:50px; object-fit:cover; border-radius:4px; display:block;" />
                 </button>
               }
             </div>

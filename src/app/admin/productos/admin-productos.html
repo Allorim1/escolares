@@ -3,7 +3,8 @@
   <div class="header">
     <h2>Gestión de Productos</h2>
     <div class="header-actions">
-      <button type="button" class="add-btn" (click)="showAddForm()">+ Agregar producto</button>
+      <button type="button" class="btn-secondary ui-btn ui-btn-secondary" (click)="syncSellhubProducts()">Sincronizar Sellhub</button>
+      <button type="button" class="add-btn ui-btn ui-btn-primary" (click)="showAddForm()">+ Agregar producto</button>
     </div>
   </div>
 
@@ -39,12 +40,13 @@
       @for (product of paginatedProducts; track product.id) {
         <div class="product-card">
           <div class="product-image">
-            <img [src]="product.image" [alt]="product.title" />
+            <img [src]="product.imageThumb || product.imageMedium || product.image" [alt]="product.title" loading="lazy" decoding="async" />
           </div>
           <div class="product-info">
             <h3>{{ product.title }}</h3>
             <p class="product-price">${{ product.price | number:'1.2-2' }}</p>
             <p class="product-category">{{ product.category }}</p>
+            <p class="product-category">Stock: {{ product.unidades ?? product.stock ?? 0 }} · {{ product.source === 'sellhub' ? 'Sellhub' : 'Local' }}{{ product.productGroupId ? ' · Variante' : '' }}</p>
           </div>
           <div class="product-actions">
             <button type="button" class="btn-edit" (click)="showEditForm(product)">Editar</button>
@@ -189,34 +191,81 @@
                 <div class="form-row">
                   <div class="form-group">
                     <label for="lint-associated-field-1">Nombre</label>
-<input
-                      type="text"
-                      [ngModel]="formData().title"
-                      name="title"
-                      (ngModelChange)="updateFormField('title', $event)"
-                      required
-                      appEnterFocusNext
-                     id="lint-associated-field-1"/>
+                    <input type="text" [ngModel]="formData().title" name="title" (ngModelChange)="updateFormField('title', $event)" required appEnterFocusNext id="lint-associated-field-1"/>
                   </div>
                   <div class="form-group">
                     <label for="lint-associated-field-2">Precio (IVA incluido)</label>
-                    <input
-                      type="number"
-                      [ngModel]="formData().price"
-                      name="price"
-                      (ngModelChange)="updateFormField('price', $event)"
-                      step="0.01"
-                      required
-                      appEnterFocusNext
-                     id="lint-associated-field-2"/>
+                    <input type="number" [ngModel]="formData().price" name="price" (ngModelChange)="updateFormField('price', $event)" step="0.01" [disabled]="isSellhubProduct()" required appEnterFocusNext id="lint-associated-field-2"/>
+                    @if (isSellhubProduct()) { <small>Precio controlado por Sellhub.</small> }
                     @if (formData().iva && formData().price > 0) {
                       <div class="iva-preview">
-                        <span>Base: </span>
-                        <strong>{{ calculateIvaIncluded().base | number:'1.2-2' }}</strong>
-                        <span> | IVA ({{ formData().ivaPercentage }}%): </span>
-                        <strong>{{ calculateIvaIncluded().iva | number:'1.2-2' }}</strong>
+                        <span>Base: </span><strong>{{ calculateIvaIncluded().base | number:'1.2-2' }}</strong>
+                        <span> | IVA ({{ formData().ivaPercentage }}%): </span><strong>{{ calculateIvaIncluded().iva | number:'1.2-2' }}</strong>
                       </div>
                     }
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group">
+                    <label>Stock / Unidades</label>
+                    <input type="number" [ngModel]="formData().unidades" name="unidades" (ngModelChange)="updateFormField('unidades', $event)" [disabled]="isSellhubProduct()" min="0" step="1" />
+                    @if (isSellhubProduct()) { <small>Stock controlado por Sellhub.</small> }
+                  </div>
+                  <div class="form-group">
+                    <label>Visible en catálogo</label>
+                    <select [ngModel]="formData().visible" name="visible" (ngModelChange)="updateFormField('visible', $event === 'true' || $event === true)">
+                      <option [ngValue]="true">Visible</option>
+                      <option [ngValue]="false">Oculto</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Origen</label>
+                    <input type="text" [value]="formData().source === 'sellhub' ? 'Sellhub' : 'Local'" disabled />
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group">
+                    <label>Grupo variante (productGroupId)</label>
+                    <input type="text" [ngModel]="formData().productGroupId" name="productGroupId" (ngModelChange)="updateFormField('productGroupId', $event)" placeholder="vacío = sin grupo" />
+                  </div>
+                  <div class="form-group">
+                    <label>Etiqueta variante</label>
+                    <input type="text" [ngModel]="formData().variantLabel" name="variantLabel" (ngModelChange)="updateFormField('variantLabel', $event)" placeholder="Ej: Rojo / 256GB" />
+                  </div>
+                  <div class="form-group">
+                    <label>Tipo variante</label>
+                    <select [ngModel]="formData().variantKind" name="variantKind" (ngModelChange)="updateFormField('variantKind', $event)">
+                      <option value="modelo">Modelo</option><option value="color">Color</option><option value="presentacion">Presentación</option><option value="otro">Otro</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label>Orden variante</label>
+                    <input type="number" [ngModel]="formData().variantSort" name="variantSort" (ngModelChange)="updateFormField('variantSort', $event)" />
+                  </div>
+                  <div class="form-group">
+                    <label>Variante predeterminada</label>
+                    <select [ngModel]="formData().isGroupDefault" name="isGroupDefault" (ngModelChange)="updateFormField('isGroupDefault', $event === 'true' || $event === true)">
+                      <option [ngValue]="false">No</option><option [ngValue]="true">Sí</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Agrupar como variante de</label>
+                    <select [ngModel]="variantTargetId()" (ngModelChange)="variantTargetId.set($event)">
+                      <option value="">Selecciona producto...</option>
+                      @for (p of products(); track p.id) {
+                        @if (p.id !== editingProduct()?.id) {
+                          <option [value]="p.id">{{ p.title }} ({{ p.source === 'sellhub' ? 'Sellhub' : 'Local' }})</option>
+                        }
+                      }
+                    </select>
+                    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem">
+                      <button type="button" class="btn-primary ui-btn" (click)="linkVariantToProduct(variantTargetId())" [disabled]="!variantTargetId()">Agrupar</button>
+                      <button type="button" class="btn-secondary ui-btn ui-btn-secondary" (click)="unlinkVariant()" [disabled]="!formData().productGroupId">Separar del grupo</button>
+                    </div>
                   </div>
                 </div>
 

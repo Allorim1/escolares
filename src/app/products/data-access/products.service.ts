@@ -15,27 +15,19 @@ export interface ProductPageResponse {
      providedIn: 'root'
  })
  export class ProductsService extends BaseHttpService {
-   private productsCache$: Observable<Product[]> | null = null;
-
-   getProducts(page = '1', limit = '50'): Observable<ProductPageResponse> {
-     return this.http.get<ProductPageResponse>(`${this.apiUrl}/products`, {
-       params: { page, limit }
-     });
+   getProducts(params: { page?: number|string; limit?: number|string; search?: string; category?: string; brand?: string; source?: string; visible?: string; all?: string; sort?: string; minPrice?: number|string; maxPrice?: number|string } = {}): Observable<ProductPageResponse> {
+     const clean: any = {};
+     Object.entries(params).forEach(([k,v]) => { if (v !== undefined && v !== null && String(v).trim() !== '') clean[k] = String(v); });
+     return this.http.get<ProductPageResponse>(`${this.apiUrl}/products`, { params: clean });
    }
 
-   getAllProducts(): Observable<Product[]> {
-      if (!this.productsCache$) {
-        this.productsCache$ = this.http.get<{ products: Product[] }>(`${this.apiUrl}/products?all=true`).pipe(
-          map((response) => response.products),
-          shareReplay({ bufferSize: 1, refCount: true })
-        );
-      }
-      return this.productsCache$;
-    }
-
-   clearProductsCache(): void {
-     this.productsCache$ = null;
+   getProductFacets(params: { search?: string; category?: string; brand?: string; source?: string; visible?: string } = {}): Observable<any> {
+     const clean: any = {};
+     Object.entries(params).forEach(([k,v]) => { if (v !== undefined && v !== null && String(v).trim() !== '') clean[k] = String(v); });
+     return this.http.get<any>(`${this.apiUrl}/products/facets`, { params: clean });
    }
+
+  clearProductsCache(): void {}
 
    searchProducts(search: string): Observable<ProductPageResponse> {
      return this.http.get<ProductPageResponse>(`${this.apiUrl}/products`, {

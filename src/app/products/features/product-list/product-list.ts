@@ -5,6 +5,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { animate, stagger } from 'animejs';
 
 import { ProductsStateService } from '../../data-access/products-state.service';
+import { ProductsService } from '../../data-access/products.service';
 import { CurrencyService } from '../../../shared/data-access/currency.service';
 import { AuthService } from '../../../shared/data-access/auth.service';
 import { ApiKeyStatusService } from '../../../shared/data-access/api-key-status.service';
@@ -475,6 +476,7 @@ import { NotificationService } from '../../../shared/data-access/notification.se
 })
 export default class ProductList implements OnInit, AfterViewInit, OnDestroy {
   productsState = inject(ProductsStateService);
+  private productsService = inject(ProductsService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   currencyService = inject(CurrencyService);
@@ -869,9 +871,23 @@ export default class ProductList implements OnInit, AfterViewInit, OnDestroy {
   filterPriceMinBs = signal<number | null>(null);
   filterPriceMaxBs = signal<number | null>(null);
   currentBrand = signal('');
+  applyServerFilters() {
+    this.productsState.setFilters({ search: this.filterText() || '', category: this.filterCategory() || '', brand: this.filterBrand() || '', sort: this.sortOption(), minPrice: this.filterPriceMin(), maxPrice: this.filterPriceMax() });
+    this.loadFacets();
+  }
+  onSearchChange(v: string) { this.filterText.set(v); this.applyServerFilters(); }
+  onCategoryChange(v: string) { this.filterCategory.set(v); this.applyServerFilters(); }
+  onBrandChange(v: string) { this.filterBrand.set(v); this.currentBrand.set(v); this.applyServerFilters(); }
+  onSortChange(v: string) { this.sortOption.set(v as any); this.applyServerFilters(); }
+  onMinPriceChange(v: number|null) { this.filterPriceMin.set(v); this.applyServerFilters(); }
+  onMaxPriceChange(v: number|null) { this.filterPriceMax.set(v); this.applyServerFilters(); }
+  onMinPriceBsChange(v: number|null) { this.filterPriceMinBs.set(v); const tasa = this.currencyService.currentTasa() || 1; this.filterPriceMin.set(v != null ? +(v / tasa).toFixed(2) : null); this.applyServerFilters(); }
+  onMaxPriceBsChange(v: number|null) { this.filterPriceMaxBs.set(v); const tasa = this.currencyService.currentTasa() || 1; this.filterPriceMax.set(v != null ? +(v / tasa).toFixed(2) : null); this.applyServerFilters(); }
+
 
   ngOnInit() {
     this.productsState.loadProducts();
+    this.loadFacets();
     this.ofertasBackend.reload();
     this.route.paramMap.subscribe((params) => {
       const brand = params.get('brand');
@@ -927,26 +943,9 @@ export default class ProductList implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  // compute unique categories from products
-  categories = computed(() => {
-    const allProducts = this.productsState.allProducts() || [];
-    const cats = new Set<string>();
-    allProducts.forEach((p) => {
-      if (p.category) cats.add(p.category);
-    });
-    return Array.from(cats).sort();
-  });
+  // categories from server facets
 
-  // compute price range in USD
-  priceRange = computed(() => {
-    const allProducts = this.productsState.allProducts() || [];
-    if (!allProducts.length) return { min: 0, max: 1000 };
-    const prices = allProducts.map((p) => p.price);
-    return {
-      min: Math.floor(Math.min(...prices)),
-      max: Math.ceil(Math.max(...prices)),
-    };
-  });
+  priceRange = computed(() => { const r=this.serverPriceRange(); return { min: Math.floor(r.min||0), max: Math.ceil(r.max||1000) }; });
 
   // compute price range in Bs (converted from USD)
   priceRangeBs = computed(() => {
@@ -968,58 +967,27 @@ export default class ProductList implements OnInit, AfterViewInit, OnDestroy {
     return Math.ceil(Math.max(...allProducts.map((p) => (p.price || 0) * tasa)));
   });
 
-  filteredProducts = computed(() => {
-    const list = this.productsState.allProducts() || [];
-    const text = this.filterText().toLowerCase();
-    const category = this.filterCategory();
-    const brand = this.filterBrand();
-    const minPriceUsd = this.filterPriceMin();
-    const maxPriceUsd = this.filterPriceMax();
-    const minPriceBs = this.filterPriceMinBs();
-    const maxPriceBs = this.filterPriceMaxBs();
-    const tasa = this.currencyService.currentTasa() || 1;
+  // Server-side pagination/filters: state holds current page products.
+  filteredProducts = computed(() => this.productsState.allProducts() || []);
 
-    const filtered = list.filter((p) => {
-      const title = (p.title || '').toString().toLowerCase();
-      const description = (p.description || '').toString().toLowerCase();
-      const categoryValue = (p.category || '').toString().toLowerCase();
-      const brandValue = (p.marca || '').toString().toLowerCase();
-      const priceUsd = typeof p.price === 'number' ? p.price : Number(p.price || 0);
-      const priceBs = priceUsd * tasa;
+  readonly pageSize = 24;
+  categories = signal<string[]>([]);
+  brands = signal<string[]>([]);
+  serverPriceRange = signal<{min:number;max:number}>({min:0,max:0});
 
-      if (text && !title.includes(text) && !description.includes(text)) return false;
-      if (category && categoryValue !== category.toLowerCase()) return false;
-      if (brand && brandValue !== brand.toLowerCase()) return false;
-      if (minPriceUsd !== null && priceUsd < minPriceUsd) return false;
-      if (maxPriceUsd !== null && priceUsd > maxPriceUsd) return false;
-      if (minPriceBs !== null && priceBs < minPriceBs) return false;
-      if (maxPriceBs !== null && priceBs > maxPriceBs) return false;
-      return true;
+  loadFacets() {
+    this.productsService.getProductFacets({ search: this.filterText()||undefined, category: this.filterCategory()||undefined, brand: this.filterBrand()||undefined }).subscribe({
+      next: (f:any) => {
+        this.categories.set((f?.categories||[]).map((x:any)=>x.value));
+        this.brands.set((f?.brands||[]).map((x:any)=>x.value));
+        this.serverPriceRange.set({ min: Number(f?.price?.min||0), max: Number(f?.price?.max||0) });
+      }, error: () => {}
     });
+  }
 
-    const sort = this.sortOption();
-    const effectivePrice = (p: Product) => this.getOfertaPrice(p) ?? p.price;
-    if (sort === 'price-asc') filtered.sort((a, b) => effectivePrice(a) - effectivePrice(b));
-    else if (sort === 'price-desc') filtered.sort((a, b) => effectivePrice(b) - effectivePrice(a));
-    else if (sort === 'name-asc') filtered.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es'));
-    else if (sort === 'name-desc') filtered.sort((a, b) => (b.title || '').localeCompare(a.title || '', 'es'));
-    return filtered;
-  });
 
-  readonly pageSize = 25;
-
-  totalPages = computed(() => {
-    const total = this.filteredProducts().length;
-    return Math.max(1, Math.ceil(total / this.pageSize));
-  });
-
-  // paginated filtered products - pagination happens client-side on filtered results
-  paginatedProducts = computed(() => {
-    const page = this.productsState.state.page();
-    const start = (page - 1) * this.pageSize;
-    const filtered = this.filteredProducts() || [];
-    return filtered.slice(start, start + this.pageSize);
-  });
+  totalPages = computed(() => Math.max(1, this.productsState.state.totalPages() || 1));
+  paginatedProducts = computed(() => this.filteredProducts());
 
   clearFilters() {
     this.filterText.set('');
@@ -1030,7 +998,7 @@ export default class ProductList implements OnInit, AfterViewInit, OnDestroy {
     this.filterPriceMinBs.set(null);
     this.filterPriceMaxBs.set(null);
     this.sortOption.set('relevance');
-    this.productsState.reset();
+    this.productsState.setFilters({ search:'', category:'', brand:'' });
   }
 
   isJustAdded(id: string | number) { return this.addedProductIds().has(id); }

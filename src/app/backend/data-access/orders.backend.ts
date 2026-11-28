@@ -139,8 +139,8 @@ export class OrdersBackend {
     return this.http.put<Order>(`${this.API_URL}/${id}/cancel-authorize`, { motivo, claveSupervisor });
   }
 
-  assignDelivery(id: string, deliveryPersonId: string, deliveryPersonName: string): Observable<Order> {
-    return this.http.put<Order>(`${this.API_URL}/${id}/assign-delivery`, { deliveryPersonId, deliveryPersonName });
+  assignDelivery(id: string, deliveryPersonId: string, deliveryPersonName: string, motivo?: string): Observable<Order> {
+    return this.http.put<Order>(`${this.API_URL}/${id}/assign-delivery`, { deliveryPersonId, deliveryPersonName, ...(motivo ? { motivo } : {}) });
   }
 
   uploadFactura(id: string, facturaImage: string): Observable<Order> {

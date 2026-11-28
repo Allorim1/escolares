@@ -150,11 +150,15 @@
           </div>
         </div>
 
-        <div class="detail-section">
-          <button class="btn-mensajes" (click)="openMessagesModal()">
-            💬 Mensajes del Pedido
-          </button>
+                <div class="detail-section" style="display:flex;gap:.5rem;flex-wrap:wrap">
+          <button class="btn-mensajes" (click)="openMessagesModal()">Mensajes del Pedido</button>
+          @if (canCancel(selectedOrder())) {
+            <button class="btn-danger" (click)="cancelMyOrder()">Cancelar pedido</button>
+          }
         </div>
+        @if (selectedOrder()?.repartidorUbicacion?.lat && selectedOrder()?.repartidorUbicacion?.lng) {
+          <div class="detail-section"><h4>Seguimiento</h4><p>Repartidor en ruta: {{ selectedOrder()?.repartidorUbicacion?.lat | number:'1.4-4' }}, {{ selectedOrder()?.repartidorUbicacion?.lng | number:'1.4-4' }}</p></div>
+        }
       </div>
     </div>
   </div>

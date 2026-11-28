@@ -387,7 +387,7 @@ price = () => {
   }
 
   onRemove(id: number | string) {
-    this.state.remove(id);
+    this.state.remove(id as any);
   }
 
   onIncrease(product: ProductItemCart) {
@@ -646,6 +646,13 @@ price = () => {
   }
   private clearCheckoutDraft() { try { sessionStorage.removeItem(this.checkoutDraftKey); } catch {} }
 
+  get etaLabel(): string {
+    const dt = this.deliveryType();
+    if (dt === 'programado' && this.scheduledFor()) return `Programado: ${this.scheduledFor()}`;
+    const mins = Math.max(20, Math.round(((this.storeSettings as any).settings?.()?.deliveryEtaMinutes ?? (this.storeSettings as any).deliveryEtaMinutes?.() as any) || 45));
+    return `Entrega estimada: ${mins} min`;
+  }
+
   private validarPagoCheckout(): boolean {
     const data = this.paymentData();
     const metodo = data.metodoPago;
@@ -687,8 +694,12 @@ price = () => {
       title: item.product.title,
       price: item.product.price,
       quantity: item.quantity,
-      image: item.product.image,
-    }));
+      image: item.product.imageThumb || item.product.image,
+      ...(item.colorId ? { colorId: item.colorId } : {}),
+      ...(item.colorNombre ? { colorNombre: item.colorNombre } : {}),
+      ...(item.variantId ? { variantId: item.variantId } : {}),
+      ...(item.variantLabel ? { variantLabel: item.variantLabel } : {}),
+    } as any));
     return {
       items,
       total: this.totalWithShipping(),
@@ -743,22 +754,26 @@ price = () => {
     this.submitting.set(true);
     const orderData = this.buildOrderData('pendiente');
     this.ordersBackend.createOrder(orderData).subscribe({
-      next: (order) => {
-        this.submitting.set(false);
-        this.state.clear();
-        this.clearCheckoutDraft();
-        this.orderPlaced.set(true);
-        this.notificationService.success('Pedido confirmado', `Tu pedido #${order.id.slice(-8)} fue creado correctamente.`);
-        this.showCheckoutModal.set(false);
-        this.router.navigate(['/panel/pedidos'], { queryParams: { orderId: order.id } });
-      },
-      error: (err) => {
-        this.submitting.set(false);
-        const details = Array.isArray(err?.error?.details) ? err.error.details.map((d: any) => d?.message || d?.title || JSON.stringify(d)) : [];
-        const msg = err?.error?.error || 'No se pudo confirmar el pedido. Intenta de nuevo.';
-        this.notificationModal.error(msg, 'No se pudo confirmar el pedido', details);
-      }
-    });
+          next: () => {
+            this.submitting.set(false);
+            this.orderPlaced.set(true);
+            this.state.clear();
+            this.clearCheckoutDraft();
+            this.notificationModal.success(`Tu pedido ha sido creado. ${this.etaLabel}. Puedes ver su estado en Mis pedidos.`, 'Pedido creado');
+          },
+          error: (err) => {
+            this.submitting.set(false);
+            if (err?.status === 409) {
+              const details = err?.error?.details;
+              const detailMsg = Array.isArray(details) ? details.map((d:any)=>d?.message||d?.title).filter(Boolean).join('\n') : (err?.error?.error || 'Stock o total cambió.');
+              this.notificationModal.warning(detailMsg + '\n\nActualiza tu carrito y revisa los productos afectados.', 'Pedido necesita revisión');
+              this.productsState.loadProducts();
+              return;
+            }
+            const msg = err?.error?.error || 'No se pudo crear el pedido. Intenta nuevamente.';
+            this.notificationModal.error(msg, 'Error al crear pedido');
+          }
+        });
   }
 
   prevStep() {

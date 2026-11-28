@@ -53,6 +53,13 @@ export default class ProductDetail implements AfterViewInit {
   relatedProducts = signal<Product[]>([]);
   linkCopied = signal(false);
   showStickyCta = signal(false);
+  selectedVariantId = signal<string | number | null>(null);
+
+  readonly variantOptions = computed(() => {
+    const p = this.product as any;
+    const variants: any[] = Array.isArray(p?.variants) ? p.variants : [];
+    return variants.length ? variants : (p ? [p] : []);
+  });
 
   private prefersReducedMotion = false;
   private lastAnimatedProductId: string | number | null = null;
@@ -79,8 +86,11 @@ export default class ProductDetail implements AfterViewInit {
         this.quantity.set(1);
         this.selectedColor.set(null);
         this.activeTab.set('descripcion');
-        this.activeImage.set(p.image);
-        this.loadRelated(p);
+        const variants: any[] = Array.isArray((p as any).variants) ? (p as any).variants : [];
+        const current = variants.find(v => String(v.id) === String(p.id)) || variants.find(v => v.isGroupDefault) || p;
+        this.selectedVariantId.set(current?.id ?? p.id);
+        this.activeImage.set(current?.image || p.image);
+        this.loadRelated(current || p);
         this.scheduleEntrance();
       }
     });
@@ -93,23 +103,35 @@ export default class ProductDetail implements AfterViewInit {
     }
   }
 
-  get product() { return this.productDetailState().product; }
+  get baseProduct() { return this.productDetailState().product as any; }
+  get product() {
+    const base: any = this.baseProduct;
+    if (!base) return base;
+    const variants: any[] = Array.isArray(base.variants) ? base.variants : [];
+    if (!variants.length) return base;
+    const selected = variants.find(v => String(v.id) === String(this.selectedVariantId() ?? base.id));
+    return selected || base;
+  }
   get status() { return this.productDetailState().status; }
 
   get isEnOferta(): boolean {
-    const p = this.product;
+    const p: any = this.product;
     return p ? this.ofertasService.isEnOferta(p.id) : false;
   }
   get precioOferta(): number | null {
-    const p = this.product;
+    const p: any = this.product;
     return p ? this.ofertasService.getOfertaPrice(p.id) : null;
   }
 
   readonly galleryImages = computed(() => {
-    const p = this.product;
-    if (!p) return [] as string[];
-    const imgs = [p.image, ...(p.images || [])].filter((img): img is string => !!img && typeof img === 'string');
-    return Array.from(new Set(imgs));
+    const p: any = this.product;
+    if (!p) return [] as Array<{ src: string; thumb: string; medium: string }>;
+    const images: string[] = Array.isArray(p.images) && p.images.length ? p.images : (p.image ? [p.image] : []);
+    const thumbs: string[] = Array.isArray(p.imageThumbs) ? p.imageThumbs : [];
+    const mediums: string[] = Array.isArray(p.imageMediums) ? p.imageMediums : [];
+    const out = images.map((src, i) => ({ src, thumb: thumbs[i] || src, medium: mediums[i] || src })).filter(x => !!x.src);
+    const seen = new Set<string>();
+    return out.filter(x => (seen.has(x.src) ? false : (seen.add(x.src), true)));
   });
 
   readonly stockLabel = computed(() => {
@@ -131,9 +153,10 @@ export default class ProductDetail implements AfterViewInit {
   });
 
   readonly cartItem = computed(() => {
-    const p = this.product;
+    const p: any = this.product;
     if (!p) return null;
-    return this.cartState().products.find((i) => i.product.id === p.id) || null;
+    const vid = String(p.id);
+    return this.cartState().products.find((i: any) => String(i.product?.id) === vid || String(i.variantId) === vid) || null;
   });
 
   readonly cartQuantity = computed(() => this.cartItem()?.quantity ?? 0);
@@ -206,6 +229,7 @@ export default class ProductDetail implements AfterViewInit {
       });
     }
   }
+  get activeImageObj() { const cur = this.activeImage(); return this.galleryImages().find(g => g.src === cur || g.medium === cur) || this.galleryImages()[0] || null; }
 
   openLightbox() { if (this.activeImage()) this.lightboxOpen.set(true); }
   closeLightbox() { this.lightboxOpen.set(false); }
@@ -247,6 +271,8 @@ export default class ProductDetail implements AfterViewInit {
       this.cartState.add({
         product: p,
         quantity: 1,
+        variantId: p.id,
+        variantLabel: (p as any).variantLabel || (color ? color.nombre : undefined),
         ...(color ? { colorId: color.id, colorNombre: color.nombre } : {}),
       } as any);
     }
@@ -265,15 +291,23 @@ export default class ProductDetail implements AfterViewInit {
   }
 
   updateCartQuantity(delta: number) {
-    const p = this.product;
-    const item = this.cartItem();
+    const p: any = this.product;
+    const item: any = this.cartItem();
     if (!p || !item) return;
     const next = item.quantity + delta;
+    const key = item.cartKey || `${String(item.product?.id)}::${String(item.variantId ?? item.colorId ?? item.product?.id)}`;
     if (next <= 0) {
-      this.cartState.remove(p.id);
+      this.cartState.remove(key);
       return;
     }
-    this.cartState.update({ ...item, quantity: next });
+    this.cartState.update({ ...item, quantity: next, cartKey: key });
+  }
+
+  selectVariant(variant: any) {
+    if (!variant) return;
+    this.selectedVariantId.set(variant.id);
+    this.activeImage.set(variant.image || variant.imageMedium || variant.imageThumb || this.activeImage());
+    this.quantity.set(1);
   }
 
   toggleFavorito(sourceEl?: EventTarget | null) {
@@ -346,34 +380,14 @@ export default class ProductDetail implements AfterViewInit {
   private loadRelated(p: Product) {
     if (this.lastRelatedId === p.id) return;
     this.lastRelatedId = p.id;
-    this.productsService.getAllProducts().subscribe({
-      next: (all) => {
-        const sameCategory = all.filter((x) => x.id !== p.id && x.category && p.category && x.category === p.category);
-        const sameBrand = all.filter((x) => x.id !== p.id && x.marca && p.marca && x.marca === p.marca);
-        const merged = [...sameCategory, ...sameBrand];
-        const seen = new Set<string | number>();
-        const unique: Product[] = [];
-        for (const item of merged) {
-          if (seen.has(item.id)) continue;
-          seen.add(item.id);
-          unique.push(item);
-          if (unique.length >= 4) break;
-        }
-        this.relatedProducts.set(unique);
-        setTimeout(() => this.animateRelated(), 60);
+    this.productsService.getProducts({ category: p.category || '', limit: 12, visible: 'true' }).subscribe({
+      next: (res) => {
+        const all = (res?.products || []).filter((x: any) => String(x.id) !== String(p.id));
+        this.relatedProducts.set(all.slice(0, 4));
+        setTimeout(() => { try { (this as any).animateRelated?.(); } catch {} }, 60);
       },
       error: () => this.relatedProducts.set([]),
     });
-  }
-
-  private animateRelated() {
-    if (!isPlatformBrowser(this.platformId) || this.prefersReducedMotion) return;
-    const cards = Array.from(this.el.nativeElement.querySelectorAll('.related-card')) as HTMLElement[];
-    if (!cards.length) return;
-    try {
-      cards.forEach((c) => (c.style.opacity = '0'));
-      animate(cards, { opacity: [0, 1], translateY: [16, 0], delay: stagger(70), duration: 420, ease: 'out(2)' });
-    } catch {}
   }
 
   private scheduleEntrance() {

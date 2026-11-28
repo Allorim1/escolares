@@ -9,6 +9,7 @@ import { LineasService, Linea } from '../../shared/data-access/lineas.service';
 import { OfertasBackend } from '../../backend/data-access/ofertas.backend';
 import { AuthService } from '../../shared/data-access/auth.service';
 import { NotificationModalService } from '../../shared/ui/notification-modal/notification-modal.service';
+import { NotificationService } from '../../shared/data-access/notification.service';
 import { EnterFocusNextDirective } from '../../shared/ui/enter-focus-next.directive';
 
 interface CategoriaProducto {
@@ -22,6 +23,8 @@ interface ProductFormData {
   description: string;
   category: string;
   image: string;
+  imageThumb?: string;
+  imageMedium?: string;
   images: string[];
   marca: string;
   lineaId: string;
@@ -34,6 +37,15 @@ interface ProductFormData {
   ratingRate: number;
   ratingCount: number;
   codigo: string;
+  unidades: number;
+  visible: boolean;
+  source: 'local' | 'sellhub';
+  externalCode: string;
+  productGroupId: string;
+  variantLabel: string;
+  variantKind: 'color' | 'modelo' | 'presentacion' | 'otro';
+  variantSort: number;
+  isGroupDefault: boolean;
 }
 
 @Component({
@@ -51,6 +63,7 @@ export class AdminProductos implements OnInit {
   private ofertasBackend = inject(OfertasBackend);
   private authService = inject(AuthService);
   private notificationModal = inject(NotificationModalService);
+  private notificationService = inject(NotificationService);
 
   isRoot(): boolean {
     return this.authService.user()?.rol === 'root';
@@ -60,6 +73,7 @@ export class AdminProductos implements OnInit {
   editingProduct = signal<Product | null>(null);
   isAdding = signal(false);
   showModal = signal(false);
+  variantTargetId = signal<string>("");
   uploadingImage = signal(false);
   saving = signal(false);
   uploadError = signal<string | null>(null);
@@ -83,6 +97,8 @@ export class AdminProductos implements OnInit {
     description: '',
     category: '',
     image: '',
+    imageThumb: '',
+    imageMedium: '',
     images: [],
     marca: '',
     lineaId: '',
@@ -95,6 +111,15 @@ export class AdminProductos implements OnInit {
     ratingRate: 0,
     ratingCount: 0,
     codigo: '',
+    unidades: 0,
+    visible: true,
+    source: 'local',
+    externalCode: '',
+    productGroupId: '',
+    variantLabel: '',
+    variantKind: 'modelo',
+    variantSort: 0,
+    isGroupDefault: false,
   });
 
   ofertaFieldModifiedByUser = signal<string | null>(null);
@@ -239,8 +264,9 @@ export class AdminProductos implements OnInit {
 
   async loadProducts() {
     this.loading.set(true);
-    this.productsService.getAllProducts().subscribe({
-      next: (products: Product[]) => {
+    this.productsService.getProducts({ all: "true", visible: "all" }).subscribe({
+      next: (res) => {
+        const products: Product[] = res?.products || [];
         const sortedProducts = [...products].sort((a, b) => {
           const left = Number(a.id);
           const right = Number(b.id);
@@ -302,6 +328,8 @@ export class AdminProductos implements OnInit {
       description: '',
       category: '',
       image: '',
+      imageThumb: '',
+      imageMedium: '',
       images: [],
       marca: '',
       lineaId: '',
@@ -314,6 +342,15 @@ export class AdminProductos implements OnInit {
       ratingRate: 0,
       ratingCount: 0,
       codigo: '',
+      unidades: 0,
+      visible: true,
+      source: 'local',
+      externalCode: '',
+      productGroupId: '',
+      variantLabel: '',
+      variantKind: 'modelo',
+      variantSort: 0,
+      isGroupDefault: false,
     });
     this.showModal.set(true);
   }
@@ -329,6 +366,8 @@ export class AdminProductos implements OnInit {
       description: product.description,
       category: product.category,
       image: product.image,
+      imageThumb: (product as any).imageThumb || '',
+      imageMedium: (product as any).imageMedium || '',
       images: product.images || [],
       marca: product.marca || '',
       lineaId: product.lineaId || '',
@@ -341,6 +380,15 @@ export class AdminProductos implements OnInit {
       ratingRate: product.rating?.rate || 0,
       ratingCount: product.rating?.count || 0,
       codigo: product.codigo || '',
+      unidades: Number((product as any).unidades ?? (product as any).stock ?? (product as any).existencia ?? 0),
+      visible: (product as any).visible !== false,
+      source: ((product as any).source === 'sellhub' ? 'sellhub' : 'local'),
+      externalCode: String((product as any).externalCode || (product as any).sellhubCodigo || ''),
+      productGroupId: String((product as any).productGroupId || ''),
+      variantLabel: String((product as any).variantLabel || ''),
+      variantKind: ((product as any).variantKind || 'modelo'),
+      variantSort: Number((product as any).variantSort || 0),
+      isGroupDefault: !!(product as any).isGroupDefault,
     });
     this.showModal.set(true);
   }
@@ -377,12 +425,14 @@ export class AdminProductos implements OnInit {
       return;
     }
 
-    const payload = {
+    const payload: any = {
       title,
-      price: data.price,
+      price: Number(data.price),
       description: data.description,
       category: category || ' ',
       image: data.image,
+      imageThumb: data.imageThumb || data.image,
+      imageMedium: data.imageMedium || data.image,
       images: data.images,
       marca: data.marca || null,
       lineaId: data.lineaId || null,
@@ -394,6 +444,15 @@ export class AdminProductos implements OnInit {
       ofertaPrecio: data.ofertaPrecio,
       rating: { rate: data.ratingRate, count: data.ratingCount },
       codigo: data.codigo || null,
+      unidades: Number(data.unidades || 0),
+      visible: data.visible,
+      productGroupId: data.productGroupId || null,
+      variantLabel: data.variantLabel || null,
+      variantKind: data.variantKind || 'modelo',
+      variantSort: Number(data.variantSort || 0),
+      isGroupDefault: !!data.isGroupDefault,
+      source: data.source || 'local',
+      externalCode: data.externalCode || undefined,
     };
 
     const isEditing = !!(this.editingProduct() && this.editingProduct()!.id !== undefined && this.editingProduct()!.id !== null);
@@ -460,9 +519,7 @@ export class AdminProductos implements OnInit {
   }
 
   private async uploadMainImage(file: File) {
-    if (this.uploadingImage()) {
-      return;
-    }
+    if (this.isSellhubProduct() || this.uploadingImage()) return;
 
     if (!file.type.startsWith('image/')) {
       this.uploadError.set('Por favor selecciona un archivo de imagen vÃ¡lido.');
@@ -504,6 +561,7 @@ export class AdminProductos implements OnInit {
   }
 
   async onDragOver(event: DragEvent) {
+    if (this.isSellhubProduct()) return;
     event.preventDefault();
     event.stopPropagation();
     this.dragOver.set(true);
@@ -519,18 +577,14 @@ export class AdminProductos implements OnInit {
     event.preventDefault();
     event.stopPropagation();
     this.dragOver.set(false);
-    if (this.uploadingImage()) {
-      return;
-    }
+    if (this.isSellhubProduct() || this.uploadingImage()) return;
     const files = event.dataTransfer?.files;
     if (!files || files.length === 0) return;
     this.uploadMainImage(files[0]);
   }
 
   async onAdditionalImageSelected(event: Event) {
-    if (this.uploadingImage()) {
-      return;
-    }
+    if (this.isSellhubProduct() || this.uploadingImage()) return;
     const input = event.target as HTMLInputElement;
     if (!input.files || !input.files[0]) return;
     this.uploadAdditionalImage(input.files[0]);
@@ -541,9 +595,7 @@ export class AdminProductos implements OnInit {
   }
 
   private async uploadAdditionalImage(file: File) {
-    if (this.uploadingImage()) {
-      return;
-    }
+    if (this.isSellhubProduct() || this.uploadingImage()) return;
 
     const currentImages = this.formData().images.length;
     const maxImages = this.getMaxAdditionalImages();
@@ -659,7 +711,39 @@ export class AdminProductos implements OnInit {
     return linea?.name || '-';
   }
 
+  isSellhubProduct(): boolean {
+    return this.formData().source === 'sellhub';
+  }
+
+  linkVariantToProduct(targetId: string) {
+    const current = this.editingProduct();
+    if (!current?.id || !targetId) return;
+    if (String(current.id) === String(targetId)) { this.notificationModal.warning('Selecciona un producto diferente', 'Variantes'); return; }
+    this.http.post<any>('/api/products/group/link', { productId: String(current.id), targetProductId: String(targetId), variantLabel: this.formData().variantLabel || current.title }).subscribe({
+      next: () => { this.notificationModal.success('Productos agrupados como variantes'); this.loadProducts(); },
+      error: (err) => this.notificationModal.error(err?.error?.error || 'No se pudo agrupar variante')
+    });
+  }
+
+  unlinkVariant() {
+    const current = this.editingProduct();
+    if (!current?.id) return;
+    this.http.post<any>('/api/products/group/unlink', { productId: String(current.id) }).subscribe({
+      next: () => { this.notificationModal.success('Producto separado del grupo'); this.loadProducts(); },
+      error: (err) => this.notificationModal.error(err?.error?.error || 'No se pudo separar variante')
+    });
+  }
+
+  syncSellhubProducts() {
+    this.notificationService.info('Sellhub', 'Sincronizando productos...');
+    this.http.post<any>('/api/catalogo-web/sync-products', {}).subscribe({
+      next: (r) => { this.notificationModal.success(`Sellhub sincronizado: ${r?.synced ?? 0} productos`, 'Sincronización completa'); this.loadProducts(); },
+      error: (err) => this.notificationModal.error(err?.error?.error || 'No se pudo sincronizar Sellhub. Verifica sesión admin.', 'Error de sincronización')
+    });
+  }
+
   setMainImage(img: string) {
+    if (this.isSellhubProduct()) return;
     const currentMain = this.formData().image;
     const currentImages = this.formData().images.filter(i => i !== img);
     this.formData.update(data => ({

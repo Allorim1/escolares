@@ -41,9 +41,9 @@ export class ProductosLinea implements OnInit {
   pageSize = 12;
 
   ngOnInit() {
-    this.productsService.getAllProducts().subscribe({
-      next: (products) => {
-        this.allProducts.set(products);
+    this.productsService.getProducts({ all: "true", visible: "all" }).subscribe({
+      next: (res) => {
+        this.allProducts.set(res?.products || []);
         this.route.paramMap.subscribe((params) => {
           const id = params.get('id');
           if (id) {

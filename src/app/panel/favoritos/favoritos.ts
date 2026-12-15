@@ -90,6 +90,18 @@ import { Product } from '../../shared/interfaces/product.interface';
   styles: [
     `
       .favorites-page { max-width: 1100px; margin: 0 auto; padding: 0.5rem 0 2rem; }
+      :host-context([data-theme='dark']) .eyebrow,
+      :host-context([data-theme='dark']) .count-pill,
+      :host-context([data-theme='dark']) .fav-price,
+      :host-context([data-theme='dark']) .fav-title:hover { color: #7db3ff; }
+      :host-context([data-theme='dark']) .count-pill { background: #1b2c45; }
+      :host-context([data-theme='dark']) .state-card,
+      :host-context([data-theme='dark']) .fav-card { background: #1d2733; border-color: #2f3d4d; }
+      :host-context([data-theme='dark']) .state-card.empty h2,
+      :host-context([data-theme='dark']) .fav-title,
+      :host-context([data-theme='dark']) .fav-category { color: #e8eef6; }
+      :host-context([data-theme='dark']) .fav-image-wrap { background: #243140; }
+      :host-context([data-theme='dark']) .btn-cart { background: #2f6fc4; }
       .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
       .eyebrow { margin: 0 0 0.25rem; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #1d63c1; }
       h1 { margin: 0; font-size: 2rem; color: #1f2d3d; line-height: 1.2; }

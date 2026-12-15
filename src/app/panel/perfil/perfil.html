@@ -1,80 +1,90 @@
 <section class="perfil-container">
   <div class="perfil-header">
-    <h3>Mi Perfil</h3>
+    <div class="header-copy">
+      <p class="section-eyebrow">Información personal</p>
+      <h3>Mi Perfil</h3>
+      <p class="section-subtitle">Tus datos básicos y de contacto.</p>
+    </div>
     @if (!editando()) {
       <button class="btn-editar" (click)="editar()">Editar perfil</button>
     }
   </div>
 
-  <div class="perfil-field">
-    <span class="static-field-label">Nombre de usuario:</span>
-    <span>{{ authService.user()?.username }}</span>
-  </div>
+  <div class="perfil-grid">
+    <div class="perfil-field">
+      <span class="static-field-label">Nombre de usuario</span>
+      <span class="field-value">{{ authService.user()?.username || '—' }}</span>
+    </div>
 
-  <div class="perfil-field">
-    <span class="static-field-label">Correo electrónico:</span>
-    <span>{{ authService.user()?.email }}</span>
-  </div>
+    <div class="perfil-field">
+      <span class="static-field-label">Correo electrónico</span>
+      <span class="field-value">{{ authService.user()?.email || '—' }}</span>
+    </div>
 
-  <div class="perfil-field">
-    <label for="lint-associated-field-1">Nombre completo:</label>
-    @if (editando()) {
-      <input
-        type="text"
-        [(ngModel)]="nombreCompleto"
-        placeholder="Ingresa tu nombre completo"
-        appEnterFocusNext
-       id="lint-associated-field-1"/>
-    } @else {
-      <span>{{ nombreCompleto() || 'No especificado' }}</span>
-    }
-  </div>
+    <div class="perfil-field">
+      <label for="lint-associated-field-1">Nombre completo</label>
+      @if (editando()) {
+        <input
+          type="text"
+          [(ngModel)]="nombreCompleto"
+          placeholder="Ingresa tu nombre completo"
+          appEnterFocusNext
+          id="lint-associated-field-1"
+        />
+      } @else {
+        <span class="field-value">{{ nombreCompleto() || 'No especificado' }}</span>
+      }
+    </div>
 
-  <div class="perfil-field">
-    <label for="lint-associated-field-2">Dirección:</label>
-    @if (editando()) {
-      <input
-        type="text"
-        [(ngModel)]="direccion"
-        placeholder="Ingresa tu dirección"
-        appEnterFocusNext
-       id="lint-associated-field-2"/>
-    } @else {
-      <span>{{ direccion() || 'No especificado' }}</span>
-    }
-  </div>
+    <div class="perfil-field">
+      <label for="lint-associated-field-2">Dirección</label>
+      @if (editando()) {
+        <input
+          type="text"
+          [(ngModel)]="direccion"
+          placeholder="Ingresa tu dirección"
+          appEnterFocusNext
+          id="lint-associated-field-2"
+        />
+      } @else {
+        <span class="field-value">{{ direccion() || 'No especificado' }}</span>
+      }
+    </div>
 
-  <div class="perfil-field">
-    <label for="lint-associated-field-3">Número telefónico:</label>
-    @if (editando()) {
-      <input
-        type="tel"
-        [(ngModel)]="telefono"
-        placeholder="Ingresa tu número telefónico"
-        appEnterFocusNext
-       id="lint-associated-field-3"/>
-    } @else {
-      <span>{{ telefono() || 'No especificado' }}</span>
-    }
-  </div>
+    <div class="perfil-field">
+      <label for="lint-associated-field-3">Número telefónico</label>
+      @if (editando()) {
+        <input
+          type="tel"
+          [(ngModel)]="telefono"
+          placeholder="Ingresa tu número telefónico"
+          appEnterFocusNext
+          id="lint-associated-field-3"
+        />
+      } @else {
+        <span class="field-value">{{ telefono() || 'No especificado' }}</span>
+      }
+    </div>
 
-  <div class="perfil-field">
-    <label for="lint-associated-field-4">Cédula:</label>
-    @if (editando()) {
-      <input
-        type="text"
-        [(ngModel)]="cedula"
-        placeholder="Ingresa tu número de cédula"
-        appEnterFocusNext
-       id="lint-associated-field-4"/>
-    } @else {
-      <span>{{ cedula() || 'No especificado' }}</span>
-    }
+    <div class="perfil-field">
+      <label for="lint-associated-field-4">Cédula</label>
+      @if (editando()) {
+        <input
+          type="text"
+          [(ngModel)]="cedula"
+          placeholder="Ingresa tu número de cédula"
+          appEnterFocusNext
+          id="lint-associated-field-4"
+        />
+      } @else {
+        <span class="field-value">{{ cedula() || 'No especificado' }}</span>
+      }
+    </div>
   </div>
 
   @if (isAdmin()) {
-    <div class="perfil-field">
-      <label for="lint-associated-field-5">Clave de Supervisor:</label>
+    <div class="perfil-field supervisor-field">
+      <label for="lint-associated-field-5">Clave de Supervisor</label>
       <div class="password-input-wrapper">
         @if (editando()) {
           <input
@@ -83,13 +93,15 @@
             (ngModelChange)="supervisorKey.set($event)"
             placeholder="Ingresa tu clave de supervisor"
             appEnterFocusNext
-           id="lint-associated-field-5"/>
+            id="lint-associated-field-5"
+          />
         } @else {
           <input
             [type]="showSupervisorKey() ? 'text' : 'password'"
             [value]="supervisorKey()"
             readonly
             placeholder="No especificado"
+            id="lint-associated-field-5"
           />
         }
         <button
@@ -100,34 +112,13 @@
           [attr.aria-label]="showSupervisorKey() ? 'Ocultar clave' : 'Mostrar clave'"
         >
           @if (!showSupervisorKey()) {
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#666"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
               <circle cx="12" cy="12" r="3"></circle>
             </svg>
-          }
-          @if (showSupervisorKey()) {
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#666"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path
-                d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"
-              ></path>
+          } @else {
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"></path>
               <line x1="1" y1="1" x2="23" y2="23"></line>
             </svg>
           }

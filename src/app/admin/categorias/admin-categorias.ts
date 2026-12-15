@@ -1,35 +1,41 @@
+import { NotificationModalService } from '../../shared/ui/notification-modal/notification-modal.service';
 import { Component, inject, signal, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 import { EnterFocusNextDirective } from '../../shared/ui/enter-focus-next.directive';
-import { CategoriasBackend, CategoriaMenu, CategoriaItem } from '../../backend/data-access/categorias.backend';
+import {
+  CategoriasBackend,
+  CategoriaMenu,
+  CategoriaItem,
+} from '../../backend/data-access/categorias.backend';
 
 @Component({
   selector: 'app-admin-categorias',
   standalone: true,
-  imports: [CommonModule, FormsModule, EnterFocusNextDirective],
+  imports: [FormsModule, EnterFocusNextDirective],
   templateUrl: './admin-categorias.html',
   styleUrl: './admin-categorias.css',
 })
 export class AdminCategorias implements OnInit {
   private categoriasBackend = inject(CategoriasBackend);
+  private notifications = inject(NotificationModalService);
 
   categorias = signal<CategoriaMenu[]>([]);
   loading = signal(true);
   editingCategoria = signal<CategoriaMenu | null>(null);
   showModal = signal(false);
   showItemModal = signal(false);
-  
+
   newCategoria = signal<Partial<CategoriaMenu>>({});
   newItem = signal<CategoriaItem>({ label: '', route: '' });
   selectedCategoriaId = signal<string>('');
   editingItemIndex = signal<number>(-1);
 
-  ngOnInit() {
+  async ngOnInit() {
     this.loadCategorias();
   }
 
-  loadCategorias() {
+  async loadCategorias() {
     this.loading.set(true);
     this.categoriasBackend.getAll().subscribe({
       next: (data) => {
@@ -38,28 +44,28 @@ export class AdminCategorias implements OnInit {
       },
       error: () => {
         this.loading.set(false);
-      }
+      },
     });
   }
 
-  openCreateModal() {
+  async openCreateModal() {
     this.newCategoria.set({ nombre: '', expanded: true, orden: 0, items: [] });
     this.editingCategoria.set(null);
     this.showModal.set(true);
   }
 
-  openEditModal(categoria: CategoriaMenu) {
+  async openEditModal(categoria: CategoriaMenu) {
     this.newCategoria.set({ ...categoria });
     this.editingCategoria.set(categoria);
     this.showModal.set(true);
   }
 
-  closeModal() {
+  async closeModal() {
     this.showModal.set(false);
     this.editingCategoria.set(null);
   }
 
-  saveCategoria() {
+  async saveCategoria() {
     const categoria = this.newCategoria();
     if (!categoria.nombre) return;
 
@@ -68,37 +74,38 @@ export class AdminCategorias implements OnInit {
         next: () => {
           this.loadCategorias();
           this.closeModal();
-        }
+        },
       });
     } else {
       this.categoriasBackend.create(categoria).subscribe({
         next: () => {
           this.loadCategorias();
           this.closeModal();
-        }
+        },
       });
     }
   }
 
-  deleteCategoria(categoria: CategoriaMenu) {
-    if (!confirm(`¿Eliminar categoría "${categoria.nombre}"?`)) return;
+  async deleteCategoria(categoria: CategoriaMenu) {
+    const ok = await this.notifications.confirm({ titulo: 'Confirmar acción', mensaje: `¿Eliminar categoría "${categoria.nombre}"?`, tipo: 'danger', confirmarTexto: 'Eliminar' });
+    if (!ok) return;
     if (!categoria.id) return;
-    
+
     this.categoriasBackend.delete(categoria.id).subscribe({
       next: () => {
         this.loadCategorias();
-      }
+      },
     });
   }
 
-  addItem(categoriaId: string) {
+  async addItem(categoriaId: string) {
     this.selectedCategoriaId.set(categoriaId);
     this.newItem.set({ label: '', route: '' });
     this.editingItemIndex.set(-1);
     this.showItemModal.set(true);
   }
 
-  editItem(categoria: CategoriaMenu, index: number) {
+  async editItem(categoria: CategoriaMenu, index: number) {
     if (!categoria.id) return;
     this.selectedCategoriaId.set(categoria.id);
     this.newItem.set({ ...categoria.items[index] });
@@ -106,17 +113,17 @@ export class AdminCategorias implements OnInit {
     this.showItemModal.set(true);
   }
 
-  closeItemModal() {
+  async closeItemModal() {
     this.showItemModal.set(false);
   }
 
-  saveItem() {
+  async saveItem() {
     const item = this.newItem();
     if (!item.label || !item.route) return;
-    
+
     const categoriaId = this.selectedCategoriaId();
     if (!categoriaId) return;
-    
+
     const index = this.editingItemIndex();
 
     if (index >= 0) {
@@ -126,27 +133,28 @@ export class AdminCategorias implements OnInit {
             next: () => {
               this.loadCategorias();
               this.closeItemModal();
-            }
+            },
           });
-        }
+        },
       });
     } else {
       this.categoriasBackend.addItem(categoriaId, item).subscribe({
         next: () => {
           this.loadCategorias();
           this.closeItemModal();
-        }
+        },
       });
     }
   }
 
-  removeItem(categoriaId: string, index: number) {
-    if (!confirm('¿Eliminar este item?')) return;
-    
+  async removeItem(categoriaId: string, index: number) {
+    const ok = await this.notifications.confirm({ titulo: 'Confirmar acción', mensaje: '¿Eliminar este item?', tipo: 'danger', confirmarTexto: 'Eliminar' });
+    if (!ok) return;
+
     this.categoriasBackend.removeItem(categoriaId, index).subscribe({
       next: () => {
         this.loadCategorias();
-      }
+      },
     });
   }
 }

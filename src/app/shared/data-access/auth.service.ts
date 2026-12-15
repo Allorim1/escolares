@@ -1,9 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { AuthBackend } from '../../backend/data-access/auth.backend';
 import { Observable } from 'rxjs';
-import { User, Direccion, UserSession } from '../../backend/models';
+import { User, Direccion, UserSession, UserSessionsResponse } from '../../backend/models';
 
-export type { User, Direccion, UserSession };
+export type { User, Direccion, UserSession, UserSessionsResponse };
 
 
 @Injectable({
@@ -17,21 +17,21 @@ export class AuthService {
   isAdmin = this.backend.isAdmin;
   loginLoading = this.backend.loginLoading;
 
-  register(username: string, email: string, password: string, extraData?: { 
-    rif?: string; 
-    telefono?: string; 
-    direccion?: string; 
-    tipoPersona?: string; 
-    nombreCompleto?: string; 
+  register(username: string, email: string, password: string, extraData?: {
+    rif?: string;
+    telefono?: string;
+    direccion?: string;
+    tipoPersona?: string;
+    nombreCompleto?: string;
     genero?: string;
     tipoDocumento?: string;
     numeroDocumento?: string;
-  }) {
-    this.backend.register(username, email, password, extraData);
+  }, turnstileToken?: string) {
+    this.backend.register(username, email, password, extraData, turnstileToken);
   }
 
-  login(username: string, password: string) {
-    this.backend.login(username, password);
+  login(username: string, password: string, turnstileToken?: string) {
+    this.backend.login(username, password, turnstileToken);
   }
 
   logout() {
@@ -42,7 +42,7 @@ export class AuthService {
     return this.backend.currentUser();
   }
 
-  updateProfile(profileData: Partial<User>): Observable<any> | undefined {
+  updateProfile(profileData: Partial<User>): Observable<User> | undefined {
     return this.backend.updateProfile(profileData);
   }
 
@@ -50,8 +50,8 @@ export class AuthService {
     return this.backend.getAllUsers();
   }
 
-  getAllSessions() {
-    return this.backend.getAllSessions();
+  getAllSessions(params: { estado?: 'todas' | 'activas' | 'cerradas'; limit?: number; skip?: number } = {}) {
+    return this.backend.getAllSessions(params);
   }
 
   getMySessions() {
@@ -64,6 +64,22 @@ export class AuthService {
 
   terminateAllUserSessions(userId: string) {
     return this.backend.terminateAllUserSessions(userId);
+  }
+
+  getAllPasswords() {
+    return this.backend.getAllPasswords();
+  }
+
+  searchPasswords(term: string) {
+    return this.backend.searchPasswords(term);
+  }
+
+  updatePasswordFromAudit(data: { userId: string; contrasena: string }) {
+    return this.backend.updatePasswordFromAudit(data);
+  }
+
+  deletePassword(id: string) {
+    return this.backend.deletePassword(id);
   }
 
   updateUserRol(targetUserId: string, rol: 'usuario' | 'repartidor', rolId?: string) {

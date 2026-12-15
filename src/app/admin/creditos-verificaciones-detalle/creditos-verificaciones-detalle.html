@@ -1,0 +1,100 @@
+<div class="cvd-container">
+  <button class="btn-volver" (click)="volver()">← Volver</button>
+
+  @if (loading()) {
+    <app-skeleton height="120px"></app-skeleton>
+  } @else if (usuario(); as u) {
+    <div class="cabecera">
+      <div>
+        <h1>{{ u.nombre }}</h1>
+        <p class="muted">{{ u.telefono }} @if (u.email) { · {{ u.email }} }</p>
+      </div>
+      <div class="cabecera-derecha">
+        <app-status-badge [label]="etiqueta(u.status).texto" [tone]="etiqueta(u.status).tone"></app-status-badge>
+        <div class="nivel-control">
+          <span>Nivel {{ u.nivel }} de {{ nivelMaximo() }}</span>
+          <button (click)="cambiarNivel(-1)" [disabled]="procesando() || u.nivel <= 1">−</button>
+          <button (click)="cambiarNivel(1)" [disabled]="procesando() || u.nivel >= nivelMaximo()">+</button>
+        </div>
+      </div>
+    </div>
+
+    @if (u.status === 'rechazado' && u.verificacion?.motivoRechazo) {
+      <div class="aviso-rechazo">Motivo del rechazo: {{ u.verificacion?.motivoRechazo }}</div>
+    }
+
+    @if (!u.verificacion) {
+      <div class="sin-datos">Esta cuenta todavía no ha enviado su verificación.</div>
+    } @else {
+      <div class="seccion">
+        <h2>Datos personales</h2>
+        <div class="grid-datos">
+          <div><span class="static-field-label">Nombre completo</span><span>{{ u.verificacion.nombreCompleto }}</span></div>
+          <div><span class="static-field-label">Cédula</span><span>{{ u.verificacion.documento }}</span></div>
+          <div><span class="static-field-label">Fecha de nacimiento</span><span>{{ u.verificacion.fechaNacimiento }}</span></div>
+          <div><span class="static-field-label">Ocupación</span><span>{{ u.verificacion.ocupacion }}</span></div>
+          @if (u.verificacion.lugarTrabajo) {
+            <div><span class="static-field-label">Lugar de trabajo</span><span>{{ u.verificacion.lugarTrabajo }}</span></div>
+          }
+          <div><span class="static-field-label">Enviado</span><span>{{ u.verificacion.enviadoEn | date:'dd/MM/yyyy HH:mm' }}</span></div>
+        </div>
+      </div>
+
+      <div class="seccion">
+        <h2>Dirección y referencia</h2>
+        <div class="grid-datos">
+          <div><span class="static-field-label">Dirección</span><span>{{ u.verificacion.direccion }}</span></div>
+          <div><span class="static-field-label">Ciudad</span><span>{{ u.verificacion.ciudad }}</span></div>
+          <div><span class="static-field-label">Referencia</span><span>{{ u.verificacion.referenciaNombre }}</span></div>
+          <div><span class="static-field-label">Teléfono de referencia</span><span>{{ u.verificacion.referenciaTelefono }}</span></div>
+        </div>
+      </div>
+
+      <div class="seccion">
+        <h2>Documentos</h2>
+        <div class="grid-documentos">
+          @for (d of documentos; track d.campo) {
+            @if (u.verificacion.documentos[d.campo]) {
+              <div class="documento">
+                <span class="documento-titulo">{{ d.titulo }}</span>
+                @if (esPdf(d.campo)) {
+                  <a [href]="documentoUrl(d.campo)" target="_blank" class="documento-pdf">📄 Abrir PDF</a>
+                } @else {
+                  <a [href]="documentoUrl(d.campo)" target="_blank">
+                    <img [src]="documentoUrl(d.campo)" [alt]="d.titulo" />
+                  </a>
+                }
+              </div>
+            }
+          }
+        </div>
+      </div>
+
+      @if (u.status === 'en_revision') {
+        <div class="acciones">
+          <button class="btn-aprobar" [disabled]="procesando()" (click)="aprobar()">Aprobar verificación</button>
+          <button type="button" class="ui-btn ui-btn-danger" [disabled]="procesando()" (click)="abrirRechazo()">Rechazar</button>
+        </div>
+      }
+    }
+  }
+</div>
+
+@if (mostrarRechazo()) {
+  <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && cerrarRechazo()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rechazo-verif-title">
+      <div class="modal-header">
+        <h2>Rechazar verificación</h2>
+        <button type="button" class="btn-cerrar" (click)="mostrarRechazo.set(false)">✕</button>
+      </div>
+      <div class="form-group">
+        <label for="motivo">Motivo (lo verá el usuario)</label>
+        <textarea id="motivo" class="ui-input" rows="3" [ngModel]="motivoRechazo()" (ngModelChange)="motivoRechazo.set($event)"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="ui-btn ui-btn-secondary" (click)="cerrarRechazo()">Cancelar</button>
+        <button type="button" class="ui-btn ui-btn-danger" [disabled]="procesando()" (click)="confirmarRechazo()">Rechazar</button>
+      </div>
+    </div>
+  </div>
+}

@@ -1,20 +1,24 @@
-import { Component, OnInit, signal, ChangeDetectorRef } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, signal, ChangeDetectorRef, inject } from '@angular/core';
+
 import { FormsModule } from '@angular/forms';
 import { NoticiasService, Noticia } from '../../shared/data-access/noticias.service';
 import { catchError, of, timeout } from 'rxjs';
 import { MarkdownPipe } from '../../shared/pipes/markdown.pipe';
 
+import { NotificationModalService } from '../../shared/ui/notification-modal/notification-modal.service';
 @Component({
   selector: 'app-admin-noticias',
   standalone: true,
-  imports: [CommonModule, FormsModule, MarkdownPipe],
+  imports: [FormsModule, MarkdownPipe],
   templateUrl: './admin-noticias.html',
   styleUrl: './admin-noticias.css',
 })
 export class AdminNoticiasComponent implements OnInit {
+  private notifications = inject(NotificationModalService);
    noticias = signal<Noticia[]>([]);
    loading = signal(true);
+   private readonly noticiasService = inject(NoticiasService);
+   private readonly cdr = inject(ChangeDetectorRef);
    error = signal<string | null>(null);
    editingId = signal<string | null>(null);
    previewMode = false;
@@ -25,16 +29,11 @@ export class AdminNoticiasComponent implements OnInit {
     importante: false
   };
 
-  constructor(
-    private noticiasService: NoticiasService,
-    private cdr: ChangeDetectorRef
-  ) {}
-
-  ngOnInit() {
+  ngOnInit(): void {
     this.loadNoticias();
   }
 
-  insertMarkdown(type: string) {
+  insertMarkdown(type: string): void {
     const textarea = document.querySelector('textarea[name="contenido"]') as HTMLTextAreaElement;
     if (!textarea) return;
     
@@ -69,7 +68,7 @@ export class AdminNoticiasComponent implements OnInit {
         insertText = `![alt](url)`;
         cursorOffset = -5;
         break;
-      case 'youtube':
+      case 'youtube': {
         const ytId = prompt('Ingresa el ID del video de YouTube (ej: dQw4w9WgXcQ):');
         if (ytId) {
           insertText = `youtube: ${ytId}`;
@@ -78,6 +77,7 @@ export class AdminNoticiasComponent implements OnInit {
         }
         cursorOffset = 0;
         break;
+      }
       case 'list':
         insertText = `- ${selected || 'item de lista'}`;
         cursorOffset = 0;
@@ -100,7 +100,7 @@ export class AdminNoticiasComponent implements OnInit {
     }, 0);
   }
 
-loadNoticias() {
+async loadNoticias() {
      this.loading.set(true);
      this.error.set(null);
      
@@ -143,7 +143,7 @@ loadNoticias() {
      });
    }
 
-crearNoticia() {
+async crearNoticia() {
       if (!this.nuevaNoticia['titulo'].trim() || !this.nuevaNoticia['contenido'].trim()) {
         return;
       }
@@ -158,14 +158,14 @@ crearNoticia() {
             importante: false
           };
         },
-        error: (err: any) => {
+        error: (err) => {
           console.error('Error creating noticia:', err);
           this.error.set('Error al crear la noticia');
         }
       });
     }
 
-toggleActiva(noticia: Noticia) {
+async toggleActiva(noticia: Noticia) {
       this.noticiasService.actualizarNoticia(noticia.id, { activa: !noticia.activa }).subscribe({
         next: (noticiaActualizada: Noticia) => {
           this.noticias.update(noticias => {
@@ -176,14 +176,14 @@ toggleActiva(noticia: Noticia) {
             return [...noticias];
           });
         },
-        error: (err: any) => {
+        error: (err) => {
           console.error('Error updating noticia:', err);
           this.error.set('Error al actualizar la noticia');
         }
       });
     }
 
-    toggleImportante(noticia: Noticia) {
+    async toggleImportante(noticia: Noticia) {
       this.noticiasService.actualizarNoticia(noticia.id, { importante: !noticia.importante }).subscribe({
         next: (noticiaActualizada: Noticia) => {
           this.noticias.update(noticias => {
@@ -194,14 +194,14 @@ toggleActiva(noticia: Noticia) {
             return [...noticias];
           });
         },
-        error: (err: any) => {
+        error: (err) => {
           console.error('Error updating noticia:', err);
           this.error.set('Error al actualizar la noticia');
         }
       });
     }
 
-    iniciarEdicion(noticia: Noticia) {
+    async iniciarEdicion(noticia: Noticia) {
       this.editingId.set(noticia.id);
       this.nuevaNoticia = {
         titulo: noticia.titulo,
@@ -211,7 +211,7 @@ toggleActiva(noticia: Noticia) {
       };
     }
 
-guardarEdicion() {
+async guardarEdicion() {
       const editingIdValue = this.editingId();
       if (!editingIdValue || !this.nuevaNoticia['titulo'].trim() || !this.nuevaNoticia['contenido'].trim()) {
         return;
@@ -235,7 +235,7 @@ guardarEdicion() {
       });
     }
 
-    cancelarEdicion() {
+    async cancelarEdicion() {
       this.editingId.set(null);
       this.nuevaNoticia = {
         titulo: '',
@@ -245,10 +245,9 @@ guardarEdicion() {
       };
     }
 
-    eliminarNoticia(id: string) {
-      if (!confirm('¿Estás seguro de que deseas eliminar esta noticia?')) {
-        return;
-      }
+    async eliminarNoticia(id: string) {
+      const ok = await this.notifications.confirm({ titulo: 'Confirmar acción', mensaje: '¿Estás seguro de que deseas eliminar esta noticia?', tipo: 'danger', confirmarTexto: 'Eliminar' });
+    if (!ok) return;
       
       this.noticiasService.eliminarNoticia(id).subscribe({
         next: () => {

@@ -12,7 +12,7 @@
   } @else {
     <div class="orders-list">
       @for (order of orders(); track order.id) {
-        <div class="order-card" (click)="selectOrder(order)">
+        <div class="order-card" (click)="selectOrder(order)" tabindex="0" (keydown.enter)="selectOrder(order)" (keydown.space)="selectOrder(order); $event.preventDefault()">
           <div class="order-header">
             <div class="order-id">
               <span class="label">Pedido #</span>
@@ -23,17 +23,21 @@
             </div>
           </div>
 
-          <div class="order-status-tracker">
-            @for (step of statusSteps; track step.status; let i = $index) {
-              <div class="tracker-step" [class.completed]="getStatusIndex(order.status) > i" [class.active]="order.status === step.status">
-                <div class="step-icon">{{ step.icon }}</div>
-                <div class="step-label">{{ step.label }}</div>
-              </div>
-              @if (i < statusSteps.length - 1) {
-                <div class="tracker-line" [class.completed]="getStatusIndex(order.status) > i"></div>
+          @if (isCancelled(order)) {
+            <div class="order-status-cancelled">❌ Pedido cancelado</div>
+          } @else {
+            <div class="order-status-tracker">
+              @for (step of statusSteps; track step.status; let i = $index) {
+                <div class="tracker-step" [class.completed]="getCurrentStepIndex(order) > i" [class.active]="getCurrentStepIndex(order) === i">
+                  <div class="step-icon">{{ step.icon }}</div>
+                  <div class="step-label">{{ step.label }}</div>
+                </div>
+                @if (i < statusSteps.length - 1) {
+                  <div class="tracker-line" [class.completed]="getCurrentStepIndex(order) > i"></div>
+                }
               }
-            }
-          </div>
+            </div>
+          }
 
           <div class="order-summary">
             <div class="order-items">
@@ -56,32 +60,31 @@
 </section>
 
 @if (selectedOrder()) {
-  <div class="modal-overlay" (click)="closeDetail()">
-    <div class="order-detail-modal" (click)="$event.stopPropagation()">
+  <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && (closeDetail())" tabindex="0" (keydown.enter)="closeDetail()" (keydown.space)="closeDetail(); $event.preventDefault()">
+    <div class="order-detail-modal">
       <div class="modal-header">
         <h3>Detalle del Pedido #{{ selectedOrder()?.id }}</h3>
         <button class="close-btn" (click)="closeDetail()">&times;</button>
       </div>
 
       <div class="modal-body">
-        <div class="detail-status-tracker">
-          @for (step of statusSteps; track step.status; let i = $index) {
-            <div class="detail-step" [class.completed]="getStatusIndex(selectedOrder()!.status) > i" [class.active]="selectedOrder()!.status === step.status">
-              <div class="detail-step-icon">{{ step.icon }}</div>
-              <div class="detail-step-info">
-                <div class="detail-step-label">{{ step.label }}</div>
-                @if (selectedOrder()!.status === step.status) {
-                  <div class="detail-step-date">
-                    {{ selectedOrder()!.historial[getStatusIndex(selectedOrder()!.status)]?.fecha | date:'dd/MM/yyyy HH:mm' }}
-                  </div>
-                }
+        @if (isCancelled(selectedOrder()!)) {
+          <div class="order-status-cancelled detail">❌ Este pedido fue cancelado.</div>
+        } @else {
+          <div class="detail-status-tracker">
+            @for (step of statusSteps; track step.status; let i = $index) {
+              <div class="detail-step" [class.completed]="getCurrentStepIndex(selectedOrder()!) > i" [class.active]="getCurrentStepIndex(selectedOrder()!) === i">
+                <div class="detail-step-icon">{{ step.icon }}</div>
+                <div class="detail-step-info">
+                  <div class="detail-step-label">{{ step.label }}</div>
+                </div>
               </div>
-            </div>
-            @if (i < statusSteps.length - 1) {
-              <div class="detail-step-line" [class.completed]="getStatusIndex(selectedOrder()!.status) > i"></div>
+              @if (i < statusSteps.length - 1) {
+                <div class="detail-step-line" [class.completed]="getCurrentStepIndex(selectedOrder()!) > i"></div>
+              }
             }
-          }
-        </div>
+          </div>
+        }
 
         <div class="detail-section">
           <h4>Productos</h4>
@@ -147,19 +150,23 @@
           </div>
         </div>
 
-        <div class="detail-section">
-          <button class="btn-mensajes" (click)="openMessagesModal()">
-            💬 Mensajes del Pedido
-          </button>
+                <div class="detail-section" style="display:flex;gap:.5rem;flex-wrap:wrap">
+          <button class="btn-mensajes" (click)="openMessagesModal()">Mensajes del Pedido</button>
+          @if (canCancel(selectedOrder())) {
+            <button class="btn-danger" (click)="cancelMyOrder()">Cancelar pedido</button>
+          }
         </div>
+        @if (selectedOrder()?.repartidorUbicacion?.lat && selectedOrder()?.repartidorUbicacion?.lng) {
+          <div class="detail-section"><h4>Seguimiento</h4><p>Repartidor en ruta: {{ selectedOrder()?.repartidorUbicacion?.lat | number:'1.4-4' }}, {{ selectedOrder()?.repartidorUbicacion?.lng | number:'1.4-4' }}</p></div>
+        }
       </div>
     </div>
   </div>
 }
 
 @if (showDeliveryPersonModal()) {
-  <div class="modal-overlay" (click)="closeDeliveryPersonModal()">
-    <div class="order-detail-modal" (click)="$event.stopPropagation()">
+  <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && (closeDeliveryPersonModal())" tabindex="0" (keydown.enter)="closeDeliveryPersonModal()" (keydown.space)="closeDeliveryPersonModal(); $event.preventDefault()">
+    <div class="order-detail-modal">
       <div class="modal-header">
         <h3>📋 Ficha Técnica del Repartidor</h3>
         <button class="close-btn" (click)="closeDeliveryPersonModal()">&times;</button>
@@ -211,8 +218,8 @@
 }
 
 @if (showMessagesModal()) {
-  <div class="modal-overlay messages-modal-overlay" (click)="closeMessagesModal()">
-    <div class="modal-content messages-modal" (click)="$event.stopPropagation()">
+  <div class="modal-overlay messages-modal-overlay" (click)="($event.target === $event.currentTarget) && (closeMessagesModal())" tabindex="0" (keydown.enter)="closeMessagesModal()" (keydown.space)="closeMessagesModal(); $event.preventDefault()">
+    <div class="modal-content messages-modal">
       <div class="modal-header">
         <h3>💬 Mensajes del Pedido #{{ selectedOrder()!.id.slice(-8) }}</h3>
         <button class="close-btn" (click)="closeMessagesModal()">&times;</button>

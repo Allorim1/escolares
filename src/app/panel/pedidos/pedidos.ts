@@ -37,7 +37,7 @@ interface OrderMessage {
   templateUrl: './pedidos.html',
   styleUrls: ['./pedidos.css'],
 })
-export default class Pedidos implements OnInit {
+export default class Pedidos implements OnInit, OnDestroy {
   private ordersBackend = inject(OrdersBackend);
   private notificationService = inject(NotificationService);
   private route = inject(ActivatedRoute);
@@ -69,13 +69,58 @@ export default class Pedidos implements OnInit {
   statusSteps: { status: OrderStatus; label: string; icon: string }[] = [
     { status: 'pendiente', label: 'Pedido recibido', icon: '📋' },
     { status: 'procesando', label: 'En proceso', icon: '⚙️' },
-    { status: 'enviado', label: 'Enviado', icon: '🚚' },
+    { status: 'procesado', label: 'Aceptado por repartidor', icon: '🧾' },
+    { status: 'enviado', label: 'En camino', icon: '🚚' },
     { status: 'entregado', label: 'Entregado', icon: '✅' },
   ];
 
   ngOnInit() {
     this.loadOrders();
     this.conectarSocket();
+  }
+
+  private handleOrderRealtime(data: any) {
+    const id = data?.orderId || data?.order?.id;
+    if (!id) { this.loadOrders(); return; }
+    const orders = this.orders().map(o => {
+      if (o.id !== id) return o;
+      const next = { ...o, ...(data?.order || {}) };
+      if (data?.status) next.status = data.status;
+      if (data?.deliveryPersonId) next.deliveryPersonId = data.deliveryPersonId;
+      if (data?.deliveryPersonName) next.deliveryPersonName = data.deliveryPersonName;
+      return next;
+    });
+    this.orders.set(orders);
+    const sel = this.selectedOrder();
+    if (sel?.id === id) this.selectedOrder.set(orders.find(o => o.id === id) || sel);
+  }
+
+  private handleDeliveryLocation(data: any) {
+    const deliveryPersonId = data?.deliveryPersonId;
+    if (!deliveryPersonId) return;
+    const orders = this.orders().map(o => o.deliveryPersonId === deliveryPersonId ? { ...o, repartidorUbicacion: { lat: data.lat, lng: data.lng, timestamp: new Date() } } : o);
+    this.orders.set(orders);
+    const sel = this.selectedOrder();
+    if (sel && sel.deliveryPersonId === deliveryPersonId) { const found = orders.find(o => o.id === sel.id); if (found) this.selectedOrder.set(found); }
+  }
+
+  canCancel(order: Order | null): boolean {
+    return !!order && ['confirmar','pendiente'].includes(order.status);
+  }
+
+  async cancelMyOrder() {
+    const order = this.selectedOrder();
+    if (!order || !this.canCancel(order)) return;
+    const ok = await (window.confirm ? Promise.resolve(window.confirm('¿Cancelar este pedido? Solo es posible en confirmar/pendiente.')) : Promise.resolve(false));
+    if (!ok) return;
+    this.ordersBackend.updateOrderStatus(order.id, 'cancelado', 'Cancelado por el cliente desde Mis pedidos').subscribe({
+      next: (updated) => {
+        this.orders.set(this.orders().map(o => o.id === updated.id ? updated : o));
+        this.selectedOrder.set(updated);
+        this.notificationService.success('Pedido cancelado', 'Tu pedido fue cancelado.');
+      },
+      error: (err) => this.notificationService.error('No se pudo cancelar', err?.error?.error || 'Intenta nuevamente')
+    });
   }
 
   ngOnDestroy() {
@@ -98,15 +143,19 @@ export default class Pedidos implements OnInit {
           }
         });
 
-        this.socket.on('nuevo-mensaje-pedido', (data: any) => {
+        this.socket.on('nuevo-mensaje-pedido', (data: OrderMessage) => {
           this.handleNewOrderMessage(data);
         });
+        this.socket.on('pedido-estado-cambiado', (data: any) => this.handleOrderRealtime(data));
+        this.socket.on('order-event', (data: any) => this.handleOrderRealtime(data));
+        this.socket.on('pedido-asignado', (data: any) => this.handleOrderRealtime(data));
+        this.socket.on('ubicacion_repartidor', (data: any) => this.handleDeliveryLocation(data));
 
         this.socket.on('disconnect', () => {
           console.log('WebSocket desconectado');
         });
 
-        this.socket.on('connect_error', (error: any) => {
+        this.socket.on('connect_error', (error: Error) => {
           console.error('Error en WebSocket:', error);
         });
       }
@@ -124,7 +173,7 @@ export default class Pedidos implements OnInit {
     }
   }
 
-  private handleNewOrderMessage(data: any) {
+  private handleNewOrderMessage(data: OrderMessage) {
     const currentOrder = this.selectedOrder();
     if (currentOrder && currentOrder.id === data.orderId) {
       const currentMessages = this.messages();
@@ -205,13 +254,28 @@ export default class Pedidos implements OnInit {
   }
 
   getStatusLabel(status: OrderStatus): string {
+    if (status === 'cancelado') return 'Cancelado';
+    if (status === 'confirmar') return 'Por confirmar';
     const step = this.statusSteps.find(s => s.status === status);
     return step?.label || status;
   }
 
   getStatusIcon(status: OrderStatus): string {
+    if (status === 'cancelado') return '❌';
+    if (status === 'confirmar') return '⏳';
     const step = this.statusSteps.find(s => s.status === status);
     return step?.icon || '📦';
+  }
+
+  isCancelled(order: Order | null): boolean { return order?.status === 'cancelado'; }
+  getCurrentStepIndex(order: Order | null): number {
+    if (!order) return -1;
+    if (order.status === 'cancelado') {
+      const last = [...(order.historial || [])].reverse().find(h => h.status !== 'cancelado');
+      return this.getStatusIndex((last?.status as OrderStatus) || 'pendiente');
+    }
+    if (order.status === 'confirmar') return -1;
+    return this.getStatusIndex(order.status);
   }
 
   openDeliveryPersonModal(deliveryPersonId: string) {

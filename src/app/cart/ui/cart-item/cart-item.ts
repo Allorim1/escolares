@@ -9,20 +9,20 @@ import { CurrencyService } from '../../../shared/data-access/currency.service';
   styleUrls: ['./cart-item.css'],
 })
 export class CartItem {
-   currencyService = inject(CurrencyService);
-   
-   productCartItem = input.required<ProductItemCart>();
+  currencyService = inject(CurrencyService);
+  productCartItem = input.required<ProductItemCart>();
 
-   onRemove = output<number | string>();
+  remove = output<string>();
+  increase = output<ProductItemCart>();
+  decrease = output<ProductItemCart>();
+  saveForLater = output<ProductItemCart['product']>();
 
-   onIncrease = output<ProductItemCart>();
+  formatPrice(priceInUsd: number): string {
+    return this.currencyService.formatPrice(priceInUsd);
+  }
 
-   onDecrease = output<ProductItemCart>();
-
-   onSaveForLater = output<ProductItemCart['product']>();
-
-   // Format price based on current currency display
-   formatPrice(priceInUsd: number): string {
-     return this.currencyService.formatPrice(priceInUsd);
-   }
+  cartKey(): string {
+    const item = this.productCartItem();
+    return item.cartKey || `${String(item.product.id)}::${String(item.variantId ?? item.colorId ?? item.product.id)}`;
+  }
 }

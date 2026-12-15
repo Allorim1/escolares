@@ -1,7 +1,8 @@
-import { Component, signal, OnInit, inject, computed } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, HostListener, signal, OnInit, inject, computed } from '@angular/core';
+
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
+import { NotificationModalService } from '../../shared/ui/notification-modal/notification-modal.service';
 import { Router } from '@angular/router';
 import { EmpresasService } from '../../shared/data-access/empresas.service';
 
@@ -14,12 +15,13 @@ interface Cliente {
 @Component({
   selector: 'app-clientes',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [FormsModule],
   templateUrl: './clientes.html',
   styleUrl: './clientes.css',
 })
 export class Clientes implements OnInit {
   private http = inject(HttpClient);
+  private notifications = inject(NotificationModalService);
   private readonly API = '/api/empresas';
   private empresasService = inject(EmpresasService);
 
@@ -28,7 +30,7 @@ export class Clientes implements OnInit {
   clientesFiltrados = computed(() => {
     const termino = this.busqueda().toLowerCase().trim();
     if (!termino) return this.clientes();
-    return this.clientes().filter(c => c.nombre.toLowerCase().includes(termino));
+    return this.clientes().filter((c) => c.nombre.toLowerCase().includes(termino));
   });
   loading = signal(false);
   showModal = signal(false);
@@ -36,12 +38,13 @@ export class Clientes implements OnInit {
   nuevaPlanta = signal('');
   saving = signal(false);
   private router = inject(Router);
+  private lastFocused: HTMLElement | null = null;
 
-  ngOnInit() {
+  async ngOnInit() {
     this.loadClientes();
   }
 
-  loadClientes() {
+  async loadClientes() {
     this.loading.set(true);
     this.http.get<Cliente[]>(this.API).subscribe({
       next: (data) => {
@@ -55,7 +58,8 @@ export class Clientes implements OnInit {
     });
   }
 
-  abrirModal(cliente?: Cliente) {
+  async abrirModal(cliente?: Cliente) {
+    this.lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (cliente) {
       this.editingCliente = { ...cliente, plantas: [...cliente.plantas] };
     } else {
@@ -64,17 +68,18 @@ export class Clientes implements OnInit {
     this.showModal.set(true);
   }
 
-  cerrarModal() {
+  async cerrarModal() {
     this.showModal.set(false);
     this.editingCliente = null;
     this.nuevaPlanta.set('');
+    const el=this.lastFocused; this.lastFocused=null; setTimeout(()=>el?.focus(),0);
   }
 
-  verDetalle(cliente: Cliente) {
+  async verDetalle(cliente: Cliente) {
     this.router.navigate(['/admin/clientes', cliente._id]);
   }
 
-  agregarPlanta() {
+  async agregarPlanta() {
     if (!this.editingCliente) return;
     const planta = this.nuevaPlanta().trim();
     if (!planta) return;
@@ -83,15 +88,15 @@ export class Clientes implements OnInit {
     this.nuevaPlanta.set('');
   }
 
-  eliminarPlanta(planta: string) {
+  async eliminarPlanta(planta: string) {
     if (!this.editingCliente) return;
     this.editingCliente.plantas = this.editingCliente.plantas.filter((p) => p !== planta);
   }
 
-  guardarCliente() {
+  async guardarCliente() {
     if (!this.editingCliente) return;
     if (!this.editingCliente.nombre.trim()) {
-      alert('El nombre del cliente es requerido');
+      this.notifications.error('El nombre del cliente es requerido');
       return;
     }
 
@@ -114,7 +119,7 @@ export class Clientes implements OnInit {
         next: (res: Cliente) => {
           this.saving.set(false);
           this.cerrarModal();
-          this.clientes.update(clientes => [...clientes, res]);
+          this.clientes.update((clientes) => [...clientes, res]);
           this.empresasService.load();
         },
         error: (err) => {
@@ -125,8 +130,9 @@ export class Clientes implements OnInit {
     }
   }
 
-  eliminarCliente(id: string) {
-    if (!confirm('¿Está seguro de eliminar este cliente?')) return;
+  async eliminarCliente(id: string) {
+    const ok = await this.notifications.confirm({ titulo: 'Confirmar eliminación', mensaje: '¿Está seguro de eliminar este cliente?', tipo: 'danger', confirmarTexto: 'Eliminar' });
+    if (!ok) return;
     this.http.delete(`${this.API}/${id}`).subscribe({
       next: () => {
         this.loadClientes();
@@ -136,7 +142,7 @@ export class Clientes implements OnInit {
     });
   }
 
-  verHistorialCompras() {
-    this.router.navigate(['/admin/historico-costos']);
-  }
+
+  @HostListener('document:keydown.escape')
+  onEscape() { if (this.showModal()) this.cerrarModal(); }
 }

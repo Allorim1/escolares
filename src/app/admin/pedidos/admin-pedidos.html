@@ -1,53 +1,51 @@
 <section class="pedidos-container">
   <div class="pedidos-header">
-    <h2>Gestión de Pedidos</h2>
-    <button class="btn-refresh" (click)="loadOrders()">🔄 Actualizar</button>
+    <h2>Gestión de pedidos</h2>
+    <button type="button" class="btn-refresh" (click)="loadOrders()">Actualizar</button>
   </div>
 
-  <div class="pedidos-filters">
-    <div class="status-tabs">
+  <div class="pedidos-filters ui-card" style="padding:1rem; margin-bottom:1rem;">
+    <div class="status-tabs" role="tablist" aria-label="Filtrar por estado">
       @for (status of statusOptions; track status.value) {
-        <button 
-          class="status-tab" 
-          [class.active]="filterStatus() === status.value"
-          (click)="filterStatus.set(status.value)"
-        >
+        <button class="status-tab" [class.active]="filterStatus() === status.value" (click)="onFilterStatusChange(status.value)" type="button">
           {{ status.label }}
           <span class="count">{{ getOrderCountByStatus(status.value) }}</span>
         </button>
       }
     </div>
-    
     <div class="search-box">
-      <input 
-        type="text" 
-        placeholder="Buscar por nombre, cédula, teléfono o ID..." 
-        [ngModel]="searchTerm()"
-        (ngModelChange)="searchTerm.set($event)"
-      />
+      <label class="ui-label" for="orders-search">Buscar pedido</label>
+      <input id="orders-search" class="ui-input" type="text" placeholder="Nombre, cédula, teléfono, ID o repartidor..." [ngModel]="searchTerm()" (ngModelChange)="onSearchTermChange($event)" />
     </div>
+    <div class="search-box">
+      <label class="ui-label" for="queue-filter">Cola operativa</label>
+      <select id="queue-filter" class="ui-input" [ngModel]="queueFilter()" (ngModelChange)="onQueueFilterChange($any($event))">
+        <option value="todos">Todas</option>
+        <option value="sin_asignar">Sin asignar</option>
+        <option value="reasignar">Reasignar/seguimiento</option>
+        <option value="incidencia">Incidencias</option>
+      </select>
+    </div>
+    <div class="ui-page-subtitle" style="align-self:flex-end;" aria-live="polite">{{ filteredOrders.length }} pedido(s)</div>
   </div>
 
   @if (loading()) {
-    <div class="loading">Cargando pedidos...</div>
+    <div class="ui-card" style="padding:1rem; display:grid; gap:.75rem;">
+      <app-skeleton height="42px"></app-skeleton>
+      <app-skeleton height="96px"></app-skeleton>
+      <app-skeleton height="96px"></app-skeleton>
+    </div>
   } @else {
     <div class="pedidos-list">
-      @for (order of filteredOrders; track order.id) {
-        <div class="pedido-card" (click)="selectOrder(order)">
+      @for (order of pedidosPaginados; track order.id) {
+        <div class="pedido-card" (click)="selectOrder(order)" tabindex="0" (keydown.enter)="selectOrder(order)" (keydown.space)="selectOrder(order); $event.preventDefault()">
           <div class="pedido-header">
             <span class="pedido-id">#{{ order.id.slice(-8) }}</span>
             <div class="pedido-header-right">
               @if (order.deliveryPersonName) {
-                <span class="delivery-badge" title="Repartidor asignado: {{ order.deliveryPersonName }}">
-                  🚚 {{ order.deliveryPersonName }}
-                </span>
+                <app-status-badge [label]="'Repartidor: ' + order.deliveryPersonName" tone="info"></app-status-badge>
               }
-              <span 
-                class="pedido-status" 
-                [style.background-color]="statusColors[order.status] || '#6c757d'"
-              >
-                {{ getStatusLabel(order.status) }}
-              </span>
+              <app-status-badge [label]="getStatusLabel(order.status)" [tone]="getStatusTone(order.status)"></app-status-badge>
             </div>
           </div>
           
@@ -93,18 +91,25 @@
       }
       
       @if (filteredOrders.length === 0) {
-        <div class="no-orders">No hay pedidos</div>
+        <app-empty-state title="No hay pedidos" description="No se encontraron pedidos con los filtros actuales."></app-empty-state>
       }
     </div>
+    @if (totalPaginasPedidos > 1) {
+      <div style="display:flex; gap:.5rem; align-items:center; justify-content:flex-end; margin-top:1rem;">
+        <button class="ui-btn ui-btn-secondary ui-btn-sm" [disabled]="paginaActual()===1" (click)="irPaginaPedidos(paginaActual()-1)" type="button">Anterior</button>
+        <span class="ui-page-subtitle">Página {{ paginaActual() }} de {{ totalPaginasPedidos }}</span>
+        <button class="ui-btn ui-btn-secondary ui-btn-sm" [disabled]="paginaActual()===totalPaginasPedidos" (click)="irPaginaPedidos(paginaActual()+1)" type="button">Siguiente</button>
+      </div>
+    }
   }
 
   <!-- Detalle del pedido (modal) -->
   @if (selectedOrder()) {
-    <div class="modal-overlay" (click)="closeDetail()">
-      <div class="order-detail-modal" (click)="$event.stopPropagation()">
+    <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && (closeDetail())" tabindex="0" (keydown.enter)="closeDetail()" (keydown.space)="closeDetail(); $event.preventDefault()">
+      <div class="order-detail-modal">
         <div class="modal-header">
           <h3>Pedido #{{ selectedOrder()!.id.slice(-8) }}</h3>
-          <button class="close-btn" (click)="closeDetail()">✕</button>
+          <button type="button" class="close-btn" (click)="closeDetail()" aria-label="Cerrar">&times;</button>
         </div>
 
         <div class="modal-body">
@@ -131,14 +136,14 @@
                     <span class="value">
                       {{ selectedOrder()!.direccion }}
                       @if (selectedOrder()!.latitud && selectedOrder()!.longitud) {
-                        <button class="btn-link" (click)="openOrderMap(selectedOrder()!.latitud!, selectedOrder()!.longitud!, selectedOrder()!.repartidorUbicacion?.lat, selectedOrder()!.repartidorUbicacion?.lng)">🗺️ Ver ruta</button>
+                        <button class="btn-link" (click)="openOrderMap(selectedOrder()!.latitud!, selectedOrder()!.longitud!, selectedOrder()!.repartidorUbicacion?.lat, selectedOrder()!.repartidorUbicacion?.lng)">Ver ruta</button>
                       }
                     </span>
                   </div>
                   @if (selectedOrder()!.deliveryPersonName) {
                     <div class="detail-item full">
                       <span class="label">Repartidor asignado:</span>
-                      <span class="value delivery-person">{{ selectedOrder()!.deliveryPersonName }} <button class="btn-link" (click)="openDeliveryPersonModal(selectedOrder()!.deliveryPersonId!)">📋 Ver ficha</button></span>
+                      <span class="value delivery-person">{{ selectedOrder()!.deliveryPersonName }} <button type="button" class="btn-link" (click)="openDeliveryPersonModal(selectedOrder()!.deliveryPersonId!)">Ver ficha</button></span>
                     </div>
                   }
                 </div>
@@ -172,7 +177,7 @@
                       <div class="referencia-box"><span class="label">Referencia:</span> <span class="value ref">{{ selectedOrder()!.referencia }}</span></div>
                     }
                     @if (selectedOrder()!.fotoComprobante) {
-                      <div class="comprobante-image"><span class="label">Foto:</span> <button class="btn-outline" (click)="openImageModal(selectedOrder()!.fotoComprobante!)">📷 Ver Comprobante</button></div>
+                      <div class="comprobante-image"><span class="label">Foto:</span> <button type="button" class="btn-outline" (click)="openImageModal(selectedOrder()!.fotoComprobante!)">Ver comprobante</button></div>
                     }
                   </div>
                 }
@@ -207,7 +212,7 @@
               }
 
               @if (selectedOrder()!.facturaImage) {
-                <div class="factura-section"><h5>Factura</h5><div class="factura-image"><button class="btn-outline" (click)="openImageModal(selectedOrder()!.facturaImage!)">📄 Ver Factura</button></div></div>
+                <div class="detail-section factura-section"><h4>Factura</h4><div class="factura-image"><button type="button" class="btn-outline" (click)="openImageModal(selectedOrder()!.facturaImage!)">Ver factura</button></div></div>
               }
             </div>
 
@@ -226,12 +231,13 @@
               <div class="side-card actions-card">
                 <h4>Acciones</h4>
                 @if (selectedOrder()!.status !== 'entregado' && selectedOrder()!.status !== 'cancelado') {
-                  <button class="btn-danger btn-block" (click)="openCancelModal()">🗑️ Cancelar Pedido</button>
-                  @if (!selectedOrder()!.facturaImage) { <button class="btn-primary btn-block" (click)="openFacturaModal()">📤 Subir Factura</button> }
-                  <button class="btn-ghost btn-block" (click)="openAssignDeliveryModal()">🚚 Asignar Repartidor</button>
-                  <button class="btn-outline btn-block" (click)="openMessagesModal()">💬 Mensajes @if (getUnreadMessagesCount(selectedOrder()!) > 0) { <span class="unread-badge">{{ getUnreadMessagesCount(selectedOrder()!) }}</span> }</button>
+                  <button type="button" class="btn-danger btn-block" (click)="openCancelModal()">Cancelar pedido</button>
+                  @if (!selectedOrder()!.facturaImage) { <button type="button" class="btn-primary btn-block" (click)="openFacturaModal()">Subir factura</button> }
+                  <button type="button" class="btn-ghost btn-block" (click)="openAssignDeliveryModal()">{{ selectedOrder()!.deliveryPersonId ? 'Reasignar repartidor' : 'Asignar repartidor' }}</button>
+                  <button type="button" class="btn-outline btn-block" (click)="openIncidentModal()">Registrar incidencia</button>
+                  <button class="btn-outline btn-block" (click)="openMessagesModal()">Mensajes @if (getUnreadMessagesCount(selectedOrder()!) > 0) { <span class="unread-badge">{{ getUnreadMessagesCount(selectedOrder()!) }}</span> }</button>
                 } @else {
-                  <button class="btn-outline btn-block" (click)="openMessagesModal()">💬 Mensajes @if (getUnreadMessagesCount(selectedOrder()!) > 0) { <span class="unread-badge">{{ getUnreadMessagesCount(selectedOrder()!) }}</span> }</button>
+                  <button class="btn-outline btn-block" (click)="openMessagesModal()">Mensajes @if (getUnreadMessagesCount(selectedOrder()!) > 0) { <span class="unread-badge">{{ getUnreadMessagesCount(selectedOrder()!) }}</span> }</button>
                 }
               </div>
 
@@ -246,16 +252,16 @@
   }
 
 @if (showAssignDeliveryModal()) {
-   <div class="modal-overlay" (click)="closeAssignDeliveryModal()">
-     <div class="modal-content modal-small" (click)="$event.stopPropagation()">
+   <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && (closeAssignDeliveryModal())" tabindex="0" (keydown.enter)="closeAssignDeliveryModal()" (keydown.space)="closeAssignDeliveryModal(); $event.preventDefault()">
+     <div class="modal-content modal-small">
        <div class="modal-header">
          <h3>Asignar Repartidor - Pedido #{{ selectedOrder()!.id.slice(-8) }}</h3>
-         <button class="close-btn" (click)="closeAssignDeliveryModal()">&times;</button>
+         <button type="button" class="close-btn" (click)="closeAssignDeliveryModal()" aria-label="Cerrar">&times;</button>
        </div>
        
        <div class="modal-body">
          <div class="form-group">
-           <label>Repartidor *</label>
+           <label for="lint-associated-field-1">Repartidor *</label>
            @if (loadingDeliveryPersons()) {
              <div class="loading-text">Cargando repartidores...</div>
            } @else {
@@ -263,7 +269,7 @@
                 [value]="selectedDeliveryPersonId()"
                 (change)="selectedDeliveryPersonId.set($any($event.target).value || '')"
                 class="delivery-select"
-              >
+               id="lint-associated-field-1">
                 <option value="">Selecciona un repartidor</option>
                 @for (person of getAvailableDeliveryPersons(); track person.id) {
                   <option [value]="person.id">{{ person.nombre }} {{ person.telefono ? '(' + person.telefono + ')' : '' }}</option>
@@ -273,27 +279,50 @@
            }
          </div>
 
+         @if (selectedOrder()?.deliveryPersonId && selectedDeliveryPersonId() && selectedDeliveryPersonId() !== selectedOrder()?.deliveryPersonId) {
+           <div class="form-group">
+             <label for="reassign-reason">Motivo de reasignación *</label>
+             <textarea id="reassign-reason" [ngModel]="assignDeliveryReason()" (ngModelChange)="assignDeliveryReason.set($event)" rows="2" placeholder="Indica por qué se reasigna"></textarea>
+           </div>
+         }
+
          @if (assignDeliveryError()) {
            <div class="error-message">{{ assignDeliveryError() }}</div>
          }
        </div>
-       
+
        <div class="modal-footer">
          <button class="btn-secondary" (click)="closeAssignDeliveryModal()">Cancelar</button>
          <button class="btn-primary" (click)="assignDeliveryPerson()" [disabled]="isAssigningDelivery() || !selectedDeliveryPersonId()">
-           {{ isAssigningDelivery() ? 'Asignando...' : 'Asignar Repartidor' }}
+           {{ isAssigningDelivery() ? 'Guardando...' : (selectedOrder()?.deliveryPersonId && selectedDeliveryPersonId() !== selectedOrder()?.deliveryPersonId ? 'Reasignar' : 'Asignar Repartidor') }}
          </button>
        </div>
      </div>
    </div>
  }
 
- @if (showDeliveryPersonModal()) {
-   <div class="modal-overlay" (click)="closeDeliveryPersonModal()">
-     <div class="modal-content modal-medium" (click)="$event.stopPropagation()">
+ 
+@if (showIncidentModal()) {
+  <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && closeIncidentModal()" tabindex="0">
+    <div class="modal-content modal-small">
+      <div class="modal-header"><h3>Registrar incidencia</h3><button type="button" class="close-btn" (click)="closeIncidentModal()">&times;</button></div>
+      <div class="modal-body">
+        <div class="form-group"><label>Tipo</label><select [ngModel]="incidentType()" (ngModelChange)="incidentType.set($event)"><option value="cliente_ausente">Cliente ausente</option><option value="direccion_incorrecta">Dirección incorrecta</option><option value="rechazo">Rechazo</option><option value="danado">Dañado</option><option value="otro">Otro</option></select></div>
+        <div class="form-group"><label>Motivo *</label><textarea [ngModel]="incidentReason()" (ngModelChange)="incidentReason.set($event)" rows="2"></textarea></div>
+        <div class="form-group"><label>Nota</label><textarea [ngModel]="incidentNote()" (ngModelChange)="incidentNote.set($event)" rows="2"></textarea></div>
+        <div class="form-group"><label>Resolución</label><select [ngModel]="incidentResolution()" (ngModelChange)="incidentResolution.set($event)"><option value="">Sin resolución</option><option value="reprogramar">Reprogramar</option><option value="devolver">Devolver</option><option value="cancelar">Cancelar</option></select></div>
+        @if (incidentError()) { <div class="error-message">{{ incidentError() }}</div> }
+      </div>
+      <div class="modal-footer"><button class="btn-secondary" (click)="closeIncidentModal()">Cancelar</button><button class="btn-primary" (click)="reportIncident()" [disabled]="isReportingIncident()">{{ isReportingIncident() ? 'Guardando...' : 'Registrar' }}</button></div>
+    </div>
+  </div>
+}
+@if (showDeliveryPersonModal()) {
+   <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && (closeDeliveryPersonModal())" tabindex="0" (keydown.enter)="closeDeliveryPersonModal()" (keydown.space)="closeDeliveryPersonModal(); $event.preventDefault()">
+     <div class="modal-content modal-medium">
        <div class="modal-header">
          <h3>📋 Ficha Técnica del Repartidor</h3>
-         <button class="close-btn" (click)="closeDeliveryPersonModal()">&times;</button>
+         <button type="button" class="close-btn" (click)="closeDeliveryPersonModal()" aria-label="Cerrar">&times;</button>
        </div>
        
        <div class="modal-body">
@@ -340,8 +369,8 @@
  }
 
  @if (imageModalOpen()) {
-  <div class="image-modal-overlay" (click)="closeImageModal()">
-    <div class="image-modal-content" (click)="$event.stopPropagation()">
+  <div class="image-modal-overlay" (click)="($event.target === $event.currentTarget) && (closeImageModal())" tabindex="0" (keydown.enter)="closeImageModal()" (keydown.space)="closeImageModal(); $event.preventDefault()">
+    <div class="image-modal-content">
       <button class="image-modal-close" (click)="closeImageModal()">✕</button>
       <img [src]="modalImageUrl()" alt="Comprobante de pago" class="modal-image" />
     </div>
@@ -349,35 +378,35 @@
 }
 
 @if (showCancelModal()) {
-  <div class="modal-overlay" (click)="closeCancelModal()">
-    <div class="modal-content modal-small" (click)="$event.stopPropagation()">
+  <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && (closeCancelModal())" tabindex="0" (keydown.enter)="closeCancelModal()" (keydown.space)="closeCancelModal(); $event.preventDefault()">
+    <div class="modal-content modal-small">
       <div class="modal-header">
         <h3>Cancelar Pedido #{{ selectedOrder()!.id.slice(-8) }}</h3>
-        <button class="close-btn" (click)="closeCancelModal()">&times;</button>
+        <button type="button" class="close-btn" (click)="closeCancelModal()" aria-label="Cerrar">&times;</button>
       </div>
       
       <div class="modal-body">
         <div class="form-group">
-          <label>Motivo de Cancelación *</label>
+          <label for="lint-associated-field-2">Motivo de Cancelación *</label>
           <textarea
             [value]="cancelReason()"
             (input)="cancelReason.set($any($event.target).value || '')"
             rows="3"
             placeholder="Ingresa el motivo de la cancelación..."
             class="cancel-textarea"
-          ></textarea>
+           id="lint-associated-field-2"></textarea>
         </div>
         
         @if (hasSupervisorKey()) {
           <div class="form-group">
-            <label>Clave de Supervisor *</label>
+            <label for="lint-associated-field-3">Clave de Supervisor *</label>
             <input
               type="password"
               [value]="supervisorKey()"
               (input)="supervisorKey.set($any($event.target).value || '')"
               placeholder="Ingresa tu clave de supervisor"
               class="supervisor-input"
-            />
+             id="lint-associated-field-3"/>
             <small class="help-text">Solo usuarios con clave de supervisor pueden cancelar pedidos</small>
           </div>
         }
@@ -398,11 +427,11 @@
 }
 
 @if (showFacturaModal()) {
-   <div class="modal-overlay" (click)="closeFacturaModal()">
-     <div class="modal-content modal-small" (click)="$event.stopPropagation()">
+   <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && (closeFacturaModal())" tabindex="0" (keydown.enter)="closeFacturaModal()" (keydown.space)="closeFacturaModal(); $event.preventDefault()">
+     <div class="modal-content modal-small">
        <div class="modal-header">
          <h3>Subir Factura - Pedido #{{ selectedOrder()!.id.slice(-8) }}</h3>
-         <button class="close-btn" (click)="closeFacturaModal()">&times;</button>
+         <button type="button" class="close-btn" (click)="closeFacturaModal()" aria-label="Cerrar">&times;</button>
        </div>
        
        <div class="modal-body">
@@ -454,11 +483,11 @@
  }
 
   @if (openOrderMapModal()) {
-    <div class="modal-overlay" (click)="closeOrderMapModal()">
-      <div class="modal-content modal-medium" (click)="$event.stopPropagation()">
+    <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && (closeOrderMapModal())" tabindex="0" (keydown.enter)="closeOrderMapModal()" (keydown.space)="closeOrderMapModal(); $event.preventDefault()">
+      <div class="modal-content modal-medium">
         <div class="modal-header">
           <h3>📍 Ruta del Pedido #{{ selectedOrder()!.id.slice(-8) }}</h3>
-          <button class="close-btn" (click)="closeOrderMapModal()">&times;</button>
+          <button type="button" class="close-btn" (click)="closeOrderMapModal()" aria-label="Cerrar">&times;</button>
         </div>
         <div class="modal-body">
           <div #orderMapContainer class="order-map-container"></div>
@@ -468,11 +497,11 @@
   }
 
   @if (showMessagesModal()) {
-    <div class="modal-overlay messages-modal-overlay" (click)="closeMessagesModal()">
-      <div class="modal-content messages-modal" (click)="$event.stopPropagation()">
+    <div class="modal-overlay messages-modal-overlay" (click)="($event.target === $event.currentTarget) && (closeMessagesModal())" tabindex="0" (keydown.enter)="closeMessagesModal()" (keydown.space)="closeMessagesModal(); $event.preventDefault()">
+      <div class="modal-content messages-modal">
         <div class="modal-header">
           <h3>💬 Mensajes del Pedido #{{ selectedOrder()!.id.slice(-8) }}</h3>
-          <button class="close-btn" (click)="closeMessagesModal()">&times;</button>
+          <button type="button" class="close-btn" (click)="closeMessagesModal()" aria-label="Cerrar">&times;</button>
         </div>
         
         <div class="modal-body messages-body">

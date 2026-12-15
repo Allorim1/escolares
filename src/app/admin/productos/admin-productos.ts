@@ -1,7 +1,7 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
+﻿import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ProductsService } from '../../products/data-access/products.service';
 import { Product } from '../../shared/interfaces/product.interface';
 import { MarcasService, Marca } from '../../shared/data-access/marcas.service';
@@ -9,6 +9,7 @@ import { LineasService, Linea } from '../../shared/data-access/lineas.service';
 import { OfertasBackend } from '../../backend/data-access/ofertas.backend';
 import { AuthService } from '../../shared/data-access/auth.service';
 import { NotificationModalService } from '../../shared/ui/notification-modal/notification-modal.service';
+import { NotificationService } from '../../shared/data-access/notification.service';
 import { EnterFocusNextDirective } from '../../shared/ui/enter-focus-next.directive';
 
 interface CategoriaProducto {
@@ -22,6 +23,8 @@ interface ProductFormData {
   description: string;
   category: string;
   image: string;
+  imageThumb?: string;
+  imageMedium?: string;
   images: string[];
   marca: string;
   lineaId: string;
@@ -34,6 +37,15 @@ interface ProductFormData {
   ratingRate: number;
   ratingCount: number;
   codigo: string;
+  unidades: number;
+  visible: boolean;
+  source: 'local' | 'sellhub';
+  externalCode: string;
+  productGroupId: string;
+  variantLabel: string;
+  variantKind: 'color' | 'modelo' | 'presentacion' | 'otro';
+  variantSort: number;
+  isGroupDefault: boolean;
 }
 
 @Component({
@@ -51,6 +63,7 @@ export class AdminProductos implements OnInit {
   private ofertasBackend = inject(OfertasBackend);
   private authService = inject(AuthService);
   private notificationModal = inject(NotificationModalService);
+  private notificationService = inject(NotificationService);
 
   isRoot(): boolean {
     return this.authService.user()?.rol === 'root';
@@ -60,6 +73,7 @@ export class AdminProductos implements OnInit {
   editingProduct = signal<Product | null>(null);
   isAdding = signal(false);
   showModal = signal(false);
+  variantTargetId = signal<string>("");
   uploadingImage = signal(false);
   saving = signal(false);
   uploadError = signal<string | null>(null);
@@ -83,6 +97,8 @@ export class AdminProductos implements OnInit {
     description: '',
     category: '',
     image: '',
+    imageThumb: '',
+    imageMedium: '',
     images: [],
     marca: '',
     lineaId: '',
@@ -95,6 +111,15 @@ export class AdminProductos implements OnInit {
     ratingRate: 0,
     ratingCount: 0,
     codigo: '',
+    unidades: 0,
+    visible: true,
+    source: 'local',
+    externalCode: '',
+    productGroupId: '',
+    variantLabel: '',
+    variantKind: 'modelo',
+    variantSort: 0,
+    isGroupDefault: false,
   });
 
   ofertaFieldModifiedByUser = signal<string | null>(null);
@@ -103,20 +128,20 @@ export class AdminProductos implements OnInit {
   newCategoryName = '';
   showCategoryModal = signal(false);
 
-  ngOnInit() {
+  async ngOnInit() {
     this.loadProducts();
     this.loadProductCategories();
     this.loadPreciosOcultosSetting();
   }
 
-  loadProductCategories() {
-    this.http.get<any[]>('/api/productos-categorias').subscribe({
+  async loadProductCategories() {
+    this.http.get<CategoriaProducto[]>('/api/productos-categorias').subscribe({
       next: (data) => {
         this.productCategories.set(data);
       },
       error: () => {
         this.productCategories.set([
-          { id: 'cat-1', nombre: 'Lápices' },
+          { id: 'cat-1', nombre: 'LÃ¡pices' },
           { id: 'cat-2', nombre: 'Mochilas' },
           { id: 'cat-3', nombre: 'Uniformes' },
         ]);
@@ -124,20 +149,20 @@ export class AdminProductos implements OnInit {
     });
   }
 
-  openCategoryModal() {
+  async openCategoryModal() {
     this.newCategoryName = '';
     this.showCategoryModal.set(true);
   }
 
-  closeCategoryModal() {
+  async closeCategoryModal() {
     this.showCategoryModal.set(false);
   }
 
-  addCategory() {
+  async addCategory() {
     const nombre = this.newCategoryName.trim();
     if (!nombre) return;
 
-    this.http.post<any>('/api/productos-categorias', { nombre }).subscribe({
+    this.http.post<void>('/api/productos-categorias', { nombre }).subscribe({
       next: () => {
         this.loadProductCategories();
         this.closeCategoryModal();
@@ -145,10 +170,11 @@ export class AdminProductos implements OnInit {
     });
   }
 
-  deleteCategory(cat: CategoriaProducto) {
-    if (!confirm(`¿Eliminar categoría "${cat.nombre}"?`)) return;
+  async deleteCategory(cat: CategoriaProducto) {
+    const ok = await this.notificationModal.confirm({ titulo: 'Confirmar eliminaciÃ³n', mensaje: `Â¿Eliminar categorÃ­a "${cat.nombre}"?`, tipo: 'danger', confirmarTexto: 'Eliminar' });
+    if (!ok) return;
 
-    this.http.delete<any>(`/api/productos-categorias/${cat.id}`).subscribe({
+    this.http.delete<void>(`/api/productos-categorias/${cat.id}`).subscribe({
     });
   }
 
@@ -200,20 +226,20 @@ export class AdminProductos implements OnInit {
     return this.currentPage() < this.totalPages();
   }
 
-  goToPage(page: number) {
+  async goToPage(page: number) {
     if (page >= 1 && page <= this.totalPages()) {
       this.currentPage.set(page);
     }
   }
 
-  previousPage() {
+  async previousPage() {
     if (this.hasPreviousPage) {
       this.currentPage.update(p => p - 1);
       this.loadProducts();
     }
   }
 
-  nextPage() {
+  async nextPage() {
     if (this.hasNextPage) {
       this.currentPage.update(p => p + 1);
       this.loadProducts();
@@ -236,10 +262,11 @@ export class AdminProductos implements OnInit {
     return this.lineasService.lineas();
   }
 
-  loadProducts() {
+  async loadProducts() {
     this.loading.set(true);
-    this.productsService.getAllProducts().subscribe({
-      next: (products: Product[]) => {
+    this.productsService.getProducts({ all: "true", visible: "all" }).subscribe({
+      next: (res) => {
+        const products: Product[] = res?.products || [];
         const sortedProducts = [...products].sort((a, b) => {
           const left = Number(a.id);
           const right = Number(b.id);
@@ -263,8 +290,8 @@ export class AdminProductos implements OnInit {
     });
   }
 
-  loadPreciosOcultosSetting() {
-    this.http.get<any>('/api/config/precios-ocultos').subscribe({
+  async loadPreciosOcultosSetting() {
+    this.http.get<{ hidden: boolean }>('/api/config/precios-ocultos').subscribe({
       next: (data) => {
         this.preciosOcultosParaNoRegistrados.set(data.hidden);
       },
@@ -274,23 +301,23 @@ export class AdminProductos implements OnInit {
     });
   }
 
-  togglePreciosOcultos() {
+  async togglePreciosOcultos() {
     const nuevoValor = !this.preciosOcultosParaNoRegistrados();
-    this.http.post<any>('/api/config/precios-ocultos', { hidden: nuevoValor }).subscribe({
+    this.http.post<void>('/api/config/precios-ocultos', { hidden: nuevoValor }).subscribe({
       next: () => {
         this.preciosOcultosParaNoRegistrados.set(nuevoValor);
       },
       error: () => {
-        alert('Error al guardar la configuración');
+        this.notificationModal.error('Error al guardar la configuraciÃ³n');
       }
     });
   }
 
-  updateFormField(field: keyof ProductFormData, value: string | number | boolean) {
+  async updateFormField(field: keyof ProductFormData, value: string | number | boolean) {
     this.formData.update((data) => ({ ...data, [field]: value }));
   }
 
-  showAddForm() {
+  async showAddForm() {
     this.uploadError.set(null);
     this.isAdding.set(true);
     this.editingProduct.set(null);
@@ -301,6 +328,8 @@ export class AdminProductos implements OnInit {
       description: '',
       category: '',
       image: '',
+      imageThumb: '',
+      imageMedium: '',
       images: [],
       marca: '',
       lineaId: '',
@@ -313,11 +342,20 @@ export class AdminProductos implements OnInit {
       ratingRate: 0,
       ratingCount: 0,
       codigo: '',
+      unidades: 0,
+      visible: true,
+      source: 'local',
+      externalCode: '',
+      productGroupId: '',
+      variantLabel: '',
+      variantKind: 'modelo',
+      variantSort: 0,
+      isGroupDefault: false,
     });
     this.showModal.set(true);
   }
 
-  showEditForm(product: Product) {
+  async showEditForm(product: Product) {
     this.uploadError.set(null);
     this.isAdding.set(false);
     this.editingProduct.set({ ...product });
@@ -328,6 +366,8 @@ export class AdminProductos implements OnInit {
       description: product.description,
       category: product.category,
       image: product.image,
+      imageThumb: (product as any).imageThumb || '',
+      imageMedium: (product as any).imageMedium || '',
       images: product.images || [],
       marca: product.marca || '',
       lineaId: product.lineaId || '',
@@ -335,23 +375,33 @@ export class AdminProductos implements OnInit {
       ivaPercentage: product.ivaPercentage || 16,
       estado: product.estado || 'disponible',
       enOferta: product.enOferta || false,
-      ofertaPorcentaje: (product as any).ofertaPorcentaje || 0,
-      ofertaPrecio: (product as any).ofertaPrecio || 0,
+      ofertaPorcentaje: product.ofertaPorcentaje || 0,
+      ofertaPrecio: product.ofertaPrecio || 0,
       ratingRate: product.rating?.rate || 0,
       ratingCount: product.rating?.count || 0,
-      codigo: (product as any).codigo || '',
+      codigo: product.codigo || '',
+      unidades: Number((product as any).unidades ?? (product as any).stock ?? (product as any).existencia ?? 0),
+      visible: (product as any).visible !== false,
+      source: ((product as any).source === 'sellhub' ? 'sellhub' : 'local'),
+      externalCode: String((product as any).externalCode || (product as any).sellhubCodigo || ''),
+      productGroupId: String((product as any).productGroupId || ''),
+      variantLabel: String((product as any).variantLabel || ''),
+      variantKind: ((product as any).variantKind || 'modelo'),
+      variantSort: Number((product as any).variantSort || 0),
+      isGroupDefault: !!(product as any).isGroupDefault,
     });
     this.showModal.set(true);
   }
 
-  closeModal() {
+  async closeModal() {
     this.uploadError.set(null);
     this.showModal.set(false);
     this.editingProduct.set(null);
   }
 
-  cancelEdit() {
-    if (confirm('¿Estás seguro de que quieres cancelar? Se perderán todos los cambios.')) {
+  async cancelEdit() {
+    const ok = await this.notificationModal.confirm({ titulo: 'Confirmar acciÃ³n', mensaje: 'Â¿EstÃ¡s seguro de que quieres cancelar? Se perderÃ¡n todos los cambios.', tipo: 'danger', confirmarTexto: 'Eliminar' });
+    if (ok) {
       this.closeModal();
     }
   }
@@ -371,16 +421,18 @@ export class AdminProductos implements OnInit {
     const category = data.category.trim();
 
     if (!title) {
-      this.notificationModal.error('El título del producto es obligatorio');
+      this.notificationModal.error('El tÃ­tulo del producto es obligatorio');
       return;
     }
 
-    const payload = {
+    const payload: any = {
       title,
-      price: data.price,
+      price: Number(data.price),
       description: data.description,
       category: category || ' ',
       image: data.image,
+      imageThumb: data.imageThumb || data.image,
+      imageMedium: data.imageMedium || data.image,
       images: data.images,
       marca: data.marca || null,
       lineaId: data.lineaId || null,
@@ -392,6 +444,15 @@ export class AdminProductos implements OnInit {
       ofertaPrecio: data.ofertaPrecio,
       rating: { rate: data.ratingRate, count: data.ratingCount },
       codigo: data.codigo || null,
+      unidades: Number(data.unidades || 0),
+      visible: data.visible,
+      productGroupId: data.productGroupId || null,
+      variantLabel: data.variantLabel || null,
+      variantKind: data.variantKind || 'modelo',
+      variantSort: Number(data.variantSort || 0),
+      isGroupDefault: !!data.isGroupDefault,
+      source: data.source || 'local',
+      externalCode: data.externalCode || undefined,
     };
 
     const isEditing = !!(this.editingProduct() && this.editingProduct()!.id !== undefined && this.editingProduct()!.id !== null);
@@ -400,7 +461,7 @@ export class AdminProductos implements OnInit {
       if (this.saving()) return;
       this.saving.set(true);
       const productId = String(this.editingProduct()!.id);
-      this.http.put<any>(`/api/products/${productId}`, payload).subscribe({
+      this.http.put<Product>(`/api/products/${productId}`, payload).subscribe({
         next: (updated) => {
           this.productsService.clearProductsCache();
           if (data.lineaId) {
@@ -424,7 +485,7 @@ export class AdminProductos implements OnInit {
     } else {
       if (this.saving()) return;
       this.saving.set(true);
-      this.http.post<any>('/api/products', payload).subscribe({
+      this.http.post<Product>('/api/products', payload).subscribe({
         next: (newProduct) => {
           this.productsService.clearProductsCache();
           if (data.lineaId) {
@@ -448,7 +509,7 @@ export class AdminProductos implements OnInit {
     }
   }
 
-  onFileSelected(event: Event) {
+  async onFileSelected(event: Event) {
     if (this.uploadingImage()) {
       return;
     }
@@ -457,13 +518,11 @@ export class AdminProductos implements OnInit {
     this.uploadMainImage(input.files[0]);
   }
 
-  private uploadMainImage(file: File) {
-    if (this.uploadingImage()) {
-      return;
-    }
+  private async uploadMainImage(file: File) {
+    if (this.isSellhubProduct() || this.uploadingImage()) return;
 
     if (!file.type.startsWith('image/')) {
-      this.uploadError.set('Por favor selecciona un archivo de imagen válido.');
+      this.uploadError.set('Por favor selecciona un archivo de imagen vÃ¡lido.');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
@@ -480,12 +539,12 @@ export class AdminProductos implements OnInit {
     const formData = new FormData();
     formData.append('image', file);
 
-    this.http.post<any>('/api/products/upload-image', formData).subscribe({
+    this.http.post<{ url?: string }>('/api/products/upload-image', formData).subscribe({
       next: (response) => {
         URL.revokeObjectURL(previewUrl);
         if (!response?.url) {
           this.formData.update(data => ({ ...data, image: previousImage || '' }));
-          this.uploadError.set('No se recibió una URL válida de la imagen.');
+          this.uploadError.set('No se recibiÃ³ una URL vÃ¡lida de la imagen.');
         } else {
           const resolvedImageUrl = new URL(response.url, window.location.origin).toString();
           this.formData.update(data => ({ ...data, image: resolvedImageUrl }));
@@ -501,34 +560,31 @@ export class AdminProductos implements OnInit {
     });
   }
 
-  onDragOver(event: DragEvent) {
+  async onDragOver(event: DragEvent) {
+    if (this.isSellhubProduct()) return;
     event.preventDefault();
     event.stopPropagation();
     this.dragOver.set(true);
   }
 
-  onDragLeave(event: DragEvent) {
+  async onDragLeave(event: DragEvent) {
     event.preventDefault();
     event.stopPropagation();
     this.dragOver.set(false);
   }
 
-  onDrop(event: DragEvent) {
+  async onDrop(event: DragEvent) {
     event.preventDefault();
     event.stopPropagation();
     this.dragOver.set(false);
-    if (this.uploadingImage()) {
-      return;
-    }
+    if (this.isSellhubProduct() || this.uploadingImage()) return;
     const files = event.dataTransfer?.files;
     if (!files || files.length === 0) return;
     this.uploadMainImage(files[0]);
   }
 
-  onAdditionalImageSelected(event: Event) {
-    if (this.uploadingImage()) {
-      return;
-    }
+  async onAdditionalImageSelected(event: Event) {
+    if (this.isSellhubProduct() || this.uploadingImage()) return;
     const input = event.target as HTMLInputElement;
     if (!input.files || !input.files[0]) return;
     this.uploadAdditionalImage(input.files[0]);
@@ -538,19 +594,17 @@ export class AdminProductos implements OnInit {
     return 4;
   }
 
-  private uploadAdditionalImage(file: File) {
-    if (this.uploadingImage()) {
-      return;
-    }
+  private async uploadAdditionalImage(file: File) {
+    if (this.isSellhubProduct() || this.uploadingImage()) return;
 
     const currentImages = this.formData().images.length;
     const maxImages = this.getMaxAdditionalImages();
     if (currentImages >= maxImages) {
-      this.uploadError.set(`Máximo ${maxImages} imágenes adicionales permitidas`);
+      this.uploadError.set(`MÃ¡ximo ${maxImages} imÃ¡genes adicionales permitidas`);
       return;
     }
     if (!file.type.startsWith('image/')) {
-      this.uploadError.set('Por favor selecciona un archivo de imagen válido.');
+      this.uploadError.set('Por favor selecciona un archivo de imagen vÃ¡lido.');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
@@ -567,7 +621,7 @@ export class AdminProductos implements OnInit {
     const formData = new FormData();
     formData.append('images', file);
 
-    this.http.post<any>('/api/products/upload-images', formData).subscribe({
+    this.http.post<{ urls?: string[] }>('/api/products/upload-images', formData).subscribe({
       next: (response) => {
         URL.revokeObjectURL(previewUrl);
         if (response.urls && response.urls.length > 0) {
@@ -578,7 +632,7 @@ export class AdminProductos implements OnInit {
           }));
         } else {
           this.formData.update(data => ({ ...data, images: previousImages }));
-          this.uploadError.set('No se recibió una URL válida para la imagen adicional.');
+          this.uploadError.set('No se recibiÃ³ una URL vÃ¡lida para la imagen adicional.');
         }
         this.uploadingImage.set(false);
       },
@@ -591,39 +645,45 @@ export class AdminProductos implements OnInit {
     });
   }
 
-  removeAdditionalImage(index: number) {
+  async removeAdditionalImage(index: number) {
     this.formData.update(data => ({
       ...data,
       images: data.images.filter((_, i) => i !== index)
     }));
   }
 
-  private handleProductError(err: any, defaultMessage: string) {
-    const message = err?.error?.error || err?.error || err?.message || defaultMessage;
+  private async handleProductError(err: HttpErrorResponse, defaultMessage: string) {
+    const response = err.error as { error?: unknown } | null;
+    const message =
+      (typeof response?.error === 'string' && response.error) ||
+      (typeof err.error === 'string' && err.error) ||
+      err.message ||
+      defaultMessage;
     this.notificationModal.error(message);
   }
 
-  onAdditionalDragOver(event: DragEvent) {
+  async onAdditionalDragOver(event: DragEvent) {
     event.preventDefault();
     event.stopPropagation();
   }
 
-  onAdditionalDrop(event: DragEvent) {
+  async onAdditionalDrop(event: DragEvent) {
     event.preventDefault();
     event.stopPropagation();
     const files = event.dataTransfer?.files;
     if (!files || files.length === 0) return;
-    for (let i = 0; i < files.length; i++) {
-      this.uploadAdditionalImage(files[i]);
+    for (const file of files) {
+      this.uploadAdditionalImage(file);
     }
   }
 
-  deleteProduct(id: number | string) {
-    if (confirm('¿Estás seguro de eliminar este producto?')) {
+  async deleteProduct(id: number | string) {
+    const ok = await this.notificationModal.confirm({ titulo: 'Confirmar acciÃ³n', mensaje: 'Â¿EstÃ¡s seguro de eliminar este producto?', tipo: 'danger', confirmarTexto: 'Eliminar' });
+    if (ok) {
       if (this.saving()) return;
       this.saving.set(true);
       const productId = String(id);
-      this.http.delete<any>(`/api/products/${productId}`).subscribe({
+      this.http.delete<void>(`/api/products/${productId}`).subscribe({
         next: () => {
           this.productsService.clearProductsCache();
           this.notificationModal.success('Producto eliminado correctamente');
@@ -640,7 +700,7 @@ export class AdminProductos implements OnInit {
   }
 
   getLineaName(product: Product): string {
-    const lineaId = (product as any).lineaId;
+    const lineaId = product.lineaId;
     if (!lineaId) return '-';
     const linea = this.lineasService.getLineaById(lineaId);
     return linea?.name || '-';
@@ -651,7 +711,39 @@ export class AdminProductos implements OnInit {
     return linea?.name || '-';
   }
 
+  isSellhubProduct(): boolean {
+    return this.formData().source === 'sellhub';
+  }
+
+  linkVariantToProduct(targetId: string) {
+    const current = this.editingProduct();
+    if (!current?.id || !targetId) return;
+    if (String(current.id) === String(targetId)) { this.notificationModal.warning('Selecciona un producto diferente', 'Variantes'); return; }
+    this.http.post<any>('/api/products/group/link', { productId: String(current.id), targetProductId: String(targetId), variantLabel: this.formData().variantLabel || current.title }).subscribe({
+      next: () => { this.notificationModal.success('Productos agrupados como variantes'); this.loadProducts(); },
+      error: (err) => this.notificationModal.error(err?.error?.error || 'No se pudo agrupar variante')
+    });
+  }
+
+  unlinkVariant() {
+    const current = this.editingProduct();
+    if (!current?.id) return;
+    this.http.post<any>('/api/products/group/unlink', { productId: String(current.id) }).subscribe({
+      next: () => { this.notificationModal.success('Producto separado del grupo'); this.loadProducts(); },
+      error: (err) => this.notificationModal.error(err?.error?.error || 'No se pudo separar variante')
+    });
+  }
+
+  syncSellhubProducts() {
+    this.notificationService.info('Sellhub', 'Sincronizando productos...');
+    this.http.post<any>('/api/catalogo-web/sync-products', {}).subscribe({
+      next: (r) => { this.notificationModal.success(`Sellhub sincronizado: ${r?.synced ?? 0} productos`, 'Sincronización completa'); this.loadProducts(); },
+      error: (err) => this.notificationModal.error(err?.error?.error || 'No se pudo sincronizar Sellhub. Verifica sesión admin.', 'Error de sincronización')
+    });
+  }
+
   setMainImage(img: string) {
+    if (this.isSellhubProduct()) return;
     const currentMain = this.formData().image;
     const currentImages = this.formData().images.filter(i => i !== img);
     this.formData.update(data => ({
@@ -684,7 +776,7 @@ export class AdminProductos implements OnInit {
     return this.formData().price || 0;
   }
 
-  onOfertaPorcentajeChange(value: any) {
+  onOfertaPorcentajeChange(value: string) {
     const numValue = parseFloat(value);
     if (!isNaN(numValue) && numValue >= 0) {
       this.formData.update(data => ({ ...data, ofertaPorcentaje: numValue }));
@@ -694,7 +786,7 @@ export class AdminProductos implements OnInit {
     }
   }
 
-  onOfertaPrecioChange(value: any) {
+  onOfertaPrecioChange(value: string) {
     const numValue = parseFloat(value);
     if (!isNaN(numValue) && numValue >= 0) {
       this.formData.update(data => ({ ...data, ofertaPrecio: numValue }));
@@ -708,3 +800,4 @@ export class AdminProductos implements OnInit {
     }
   }
 }
+

@@ -2,9 +2,17 @@ import { Injectable, inject } from '@angular/core';
 import { Cotizacion } from '../interfaces/cotizacion.interface';
 import { HttpClient } from '@angular/common/http';
 import { CurrencyService } from '../data-access/currency.service';
+import type { CustomTableLayout, TCreatedPdf, TDocumentDefinitions } from 'pdfmake/interfaces';
 
 // Declaración para window.pdfMake (cargado desde CDN en index.html)
-declare const pdfMake: any;
+declare const pdfMake: { createPdf: (definition: TDocumentDefinitions) => TCreatedPdf };
+
+type PdfTableNode = Parameters<NonNullable<CustomTableLayout['vLineWidth']>>[1];
+type PdfDocumentDefinition = TDocumentDefinitions & { tableLayouts?: Record<string, CustomTableLayout> };
+
+function buildPdfDefinition(definition: unknown): PdfDocumentDefinition {
+  return definition as PdfDocumentDefinition;
+}
 
 export interface ConstanciaTrabajo {
   nombreCompleto: string;
@@ -119,7 +127,7 @@ private rotarImagen90(imageBase64: string): Promise<string> {
   });
 }
 
-async generarCotizacionPdf(data: Cotizacion) {
+async generarCotizacionPdf(data: Cotizacion, moneda: 'BS' | 'USD' = 'BS') {
     let logoBase64 = '';
     try {
       logoBase64 = await this.cargarImagenLocal('/ESCOLARES AZUL RIF GRANDE.png');
@@ -127,13 +135,20 @@ async generarCotizacionPdf(data: Cotizacion) {
       console.warn('No se pudo cargar el logo:', e);
     }
 
+    const tasa = this.currencyService.currentTasa();
+    const esUsd = moneda === 'USD' && tasa > 0;
+    const simbolo = esUsd ? '$' : 'Bs.';
+    const convertir = (valorBs: number) => (esUsd ? valorBs / tasa : valorBs);
+    const formatearMonto = (valorBs: number) =>
+      convertir(valorBs).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
     const MAX_ARTICULOS = 12;
     const articulosActuales = data.items ? data.items.length : 0;
 
     const lineasFaltantes = Math.max(0, MAX_ARTICULOS - articulosActuales);
     const stringRelleno = '\n'.repeat(lineasFaltantes * 2);
 
-    const ivaCalculado = data.items.reduce((sum: number, item: any) => {
+    const ivaCalculado = data.items.reduce((sum, item) => {
       const tieneIva = item.tieneIva ?? false;
       const itemIvaPorcentaje = item.ivaPorcentaje ?? 16;
       if (!tieneIva) return sum;
@@ -141,7 +156,16 @@ async generarCotizacionPdf(data: Cotizacion) {
       return sum + (discountedBase * itemIvaPorcentaje) / 100;
     }, 0);
 
-    const docDefinition: any = {
+    // Exento y base imponible se sacan de los artículos (ya con el descuento aplicado) en vez de
+    // data.totales.exentoBs, que en las cotizaciones guardadas antes de calcularlo quedó en 0.
+    // EXENTO + BASE IMPONIBLE = SUB TOTAL - DESCUENTO.
+    const exentoCalculado = data.items.reduce((sum, item) => {
+      if (item.tieneIva ?? false) return sum;
+      return sum + (item.montoTotalBs * (100 - data.totales.porcentajeDescuento)) / 100;
+    }, 0);
+    const baseImponibleCalculada = data.totales.netoBs - data.totales.descuentoBs - exentoCalculado;
+
+    const docDefinition = buildPdfDefinition({
       content: [
         {
           columns: [
@@ -275,17 +299,17 @@ async generarCotizacionPdf(data: Cotizacion) {
                 { text: 'CODIGO', style: 'headerCen' },
                 { text: 'CANTIDAD', style: 'headerCen', alignment: 'center' },
                 { text: 'D E S C R I P C I O N', style: 'headerCen' },
-                { text: 'P. UNITARIO Bs.', style: 'headers', alignment: 'right' },
-                { text: 'MONTO TOTAL Bs.', style: 'headers', alignment: 'right' }
+                { text: `P. UNITARIO ${simbolo}`, style: 'headers', alignment: 'right' },
+                { text: `MONTO TOTAL ${simbolo}`, style: 'headers', alignment: 'right' }
               ],
-              
+
               // Artículos dinámicos
               ...data.items.map(item => [
                 { text: item.codigo, alignment: 'left', style: 'tdMini', border: [true, false, true, false] },
                 { text: item.cantidad.toString(), alignment: 'center', style: 'tdMini', border: [true, false, true, false] },
                 { text: item.descripcion, style: 'tdMini', border: [true, false, true, false] },
-                { text: item.precioUnitarioBs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), alignment: 'right', style: 'tdMini', border: [true, false, true, false] },
-                { text: item.montoTotalBs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), alignment: 'right', style: 'tdMini', border: [true, false, true, false] }
+                { text: formatearMonto(item.precioUnitarioBs), alignment: 'right', style: 'tdMini', border: [true, false, true, false] },
+                { text: formatearMonto(item.montoTotalBs), alignment: 'right', style: 'tdMini', border: [true, false, true, false] }
               ]),
 
               // Fila de relleno para espaciado
@@ -300,7 +324,7 @@ async generarCotizacionPdf(data: Cotizacion) {
               // --- FILAS DE TOTALES: SOLO EL MONTO TIENE RECUADRO ---
               [
                 {
-                  rowSpan: 6, // Mantiene el bloque informativo alineado arriba al ras del NETO
+                  rowSpan: 6, // Mantiene el bloque informativo alineado arriba al ras del SUB TOTAL
                   stack: [
                     { text: 'LOS PRECIOS ESTAN SUJETOS A CAMBIOS SIN PREVIO AVISO', fontSize: 6.5 },
                     { text: 'NO SE ACEPTAN DEVOLUCIONES DESPUES DE 48 HORAS DE RECIBIDA LA MERCANCIA', fontSize: 6.5, margin: [0, 1, 0, 3] },
@@ -314,34 +338,34 @@ async generarCotizacionPdf(data: Cotizacion) {
                   border: [false, false, false, false],
                   margin: [0, 6, 10, 0]
                 },
-                '', '', 
-                { text: 'NETO Bs.', style: 'labelTotalBold', border: [false, false, false, false] },
-                { text: data.totales.netoBs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), style: 'valorTotalDerecha', fillColor: '#DBDBDB', border: [true, true, true, true] }
+                '', '',
+                { text: `SUB TOTAL ${simbolo}`, style: 'labelTotalBold', border: [false, false, false, false] },
+                { text: formatearMonto(data.totales.netoBs), style: 'valorTotalDerecha', fillColor: '#DBDBDB', border: [true, true, true, true] }
               ],
               [
-                '', '', '', 
-                { text: `DESCUENTO ${data.totales.porcentajeDescuento.toLocaleString('de-DE', { minimumFractionDigits: 2 })}% Bs.`, style: 'labelTotalBold', border: [false, false, false, false] },
-                { text: data.totales.descuentoBs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), style: 'valorTotalDerecha', fillColor: '#DBDBDB', border: [true, true, true, true] }
+                '', '', '',
+                { text: `DESCUENTO ${data.totales.porcentajeDescuento.toLocaleString('de-DE', { minimumFractionDigits: 2 })}% ${simbolo}`, style: 'labelTotalBold', border: [false, false, false, false] },
+                { text: formatearMonto(data.totales.descuentoBs), style: 'valorTotalDerecha', fillColor: '#DBDBDB', border: [true, true, true, true] }
               ],
               [
-                '', '', '', 
-                { text: 'SUB TOTAL Bs.', style: 'labelTotalBold', border: [false, false, false, false] },
-                { text: data.totales.subTotalBs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), style: 'valorTotalDerecha', fillColor: '#DBDBDB', border: [true, true, true, true] }
+                '', '', '',
+                { text: `EXENTO ${simbolo}`, style: 'labelTotalBold', border: [false, false, false, false] },
+                { text: formatearMonto(exentoCalculado), style: 'valorTotalDerecha', fillColor: '#DBDBDB', border: [true, true, true, true] }
               ],
               [
-                '', '', '', 
-                { text: `I.V.A. ${data.totales.ivaPorcentaje}% Bs.`, style: 'labelTotalBold', border: [false, false, false, false] },
-                { text: ivaCalculado.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), style: 'valorTotalDerecha', fillColor: '#DBDBDB', border: [true, true, true, true] }
+                '', '', '',
+                { text: `BASE IMPONIBLE ${simbolo}`, style: 'labelTotalBold', border: [false, false, false, false] },
+                { text: formatearMonto(baseImponibleCalculada), style: 'valorTotalDerecha', fillColor: '#DBDBDB', border: [true, true, true, true] }
               ],
               [
-                '', '', '', 
-                { text: 'EXENTO Bs.', style: 'labelTotalBold', border: [false, false, false, false] },
-                { text: data.totales.exentoBs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), style: 'valorTotalDerecha', fillColor: '#DBDBDB', border: [true, true, true, true] }
+                '', '', '',
+                { text: `I.V.A. ${data.totales.ivaPorcentaje}% ${simbolo}`, style: 'labelTotalBold', border: [false, false, false, false] },
+                { text: formatearMonto(ivaCalculado), style: 'valorTotalDerecha', fillColor: '#DBDBDB', border: [true, true, true, true] }
               ],
               [
-                '', '', '', 
-                { text: 'TOTAL Bs.', style: 'labelTotalBold', border: [false, false, false, false] },
-                { text: data.totales.totalBs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), style: 'valorTotalBoldDerecha', fillColor: '#EAEAEA', border: [true, true, true, true] }
+                '', '', '',
+                { text: `TOTAL ${simbolo}`, style: 'labelTotalBold', border: [false, false, false, false] },
+                { text: formatearMonto(data.totales.totalBs), style: 'valorTotalBoldDerecha', fillColor: '#EAEAEA', border: [true, true, true, true] }
               ]
             ]
           },
@@ -387,16 +411,13 @@ async generarCotizacionPdf(data: Cotizacion) {
       },
       pageSize: 'A4',
       pageMargins: [40, 30, 40, 30] // Reducidos los márgenes superior/inferior de 40 a 30 para ganar más área útil
-    };
+    });
 
 docDefinition.tableLayouts = {
 tablaComercial: {
-    hLineWidth: (i: number, node: any) => {
-      // Deja que las celdas controlen sus propios bordes de forma nativa
-      return 0.8;
-    },
-    vLineWidth: (i: number, node: any) => {
-      return (i === 0 || i === node.table.widths.length) ? 1.2 : 0.8;
+    hLineWidth: () => 0.8,
+    vLineWidth: (i: number, node: PdfTableNode) => {
+      return (i === 0 || i === (node.table.widths?.length ?? 0)) ? 1.2 : 0.8;
     },
     hLineColor: () => '#000000',
     vLineColor: () => '#000000',
@@ -428,16 +449,16 @@ tablaComercial: {
     return docDefinition;
   }
 
-  async generarYAbrirPdf(data: Cotizacion) {
+  async generarYAbrirPdf(data: Cotizacion, moneda: 'BS' | 'USD' = 'BS') {
     try {
-      const docDefinition = await this.generarCotizacionPdf(data);
+      const docDefinition = await this.generarCotizacionPdf(data, moneda);
       pdfMake.createPdf(docDefinition).open();
     } catch (error) {
       console.error('Error generando PDF:', error);
     }
   }
 
-   descargarPdf(docDefinition: any, fileName: string) {
+   descargarPdf(docDefinition: TDocumentDefinitions, fileName: string) {
     pdfMake.createPdf(docDefinition).download(fileName);
   }
 
@@ -479,14 +500,14 @@ tablaComercial: {
       }
 
      const fechaLarga = this.formatearFechaComercial(data.fechaEmision);
-         const background: any = logoMarcaAgua ? {
+         const background: TDocumentDefinitions['background'] = logoMarcaAgua ? {
       image: logoMarcaAgua,
       width: 400,
       opacity: 0.08,
       absolutePosition: { x: 97.64, y: 240 }
     } : undefined;
 
-     const docDefinition: any = {
+     const docDefinition = buildPdfDefinition({
        content: [
          {
            columns: [
@@ -535,7 +556,7 @@ tablaComercial: {
           ]
          },
        ],
-       footer: (currentPage: number, pageCount: number) => {
+       footer: () => {
   return {
     stack: [
       {
@@ -580,7 +601,7 @@ tablaComercial: {
        },
        pageSize: 'LETTER',
        pageMargins: [40, 40, 40, 40]
-     };
+     });
 
      docDefinition.tableLayouts = {
        tablaConstancia: {
@@ -618,14 +639,14 @@ tablaComercial: {
     const cifrasTexto = this.convertirNumeroATexto(data.cifras) + (data.cifras && !isNaN(parseInt(data.cifras, 10)) ? ' cifras' : '');
     const fechaLarga = this.formatearFechaComercial(data.fecha);
 
-    const background: any = logoMarcaAgua ? {
+    const background: TDocumentDefinitions['background'] = logoMarcaAgua ? {
       image: logoMarcaAgua,
       width: 400,
       opacity: 0.08,
       absolutePosition: { x: 97.64, y: 240 }
     } : undefined;
 
-    const docDefinition: any = {
+    const docDefinition = buildPdfDefinition({
       content: [
         {
           columns: [
@@ -665,7 +686,7 @@ tablaComercial: {
         }
       ],
 
-footer: (currentPage: number, pageCount: number) => {
+footer: () => {
   return {
     stack: [
       {
@@ -705,7 +726,7 @@ footer: (currentPage: number, pageCount: number) => {
       },
       pageSize: 'LETTER',
       pageMargins: [40, 50, 40, 50]
-    };
+    });
 
     return docDefinition;
   }
@@ -853,13 +874,6 @@ footer: (currentPage: number, pageCount: number) => {
   }
 
     async generarConstanciaPersonalPdf(data: ConstanciaPersonal) {
-      let logoBase64 = '';
-      try {
-        logoBase64 = await this.cargarImagenLocal('/ESCOLARES AZUL RIF GRANDE.png');
-      } catch (e) {
-        console.warn('No se pudo cargar el logo:', e);
-      }
-
       const de = data.de || '';
       const cedulaDe = this.formatearCedula(data.cedulaDe);
       const direccion = data.direccion || '';
@@ -875,7 +889,7 @@ footer: (currentPage: number, pageCount: number) => {
       console.log('Constancia personal fechaEmision:', fechaEmision);
       console.log('Constancia personal telefono:', telefono);
 
-      const docDefinition: any = {
+      const docDefinition = buildPdfDefinition({
         content: [
           {
             text: 'C O N S T A N C I A',
@@ -913,7 +927,7 @@ footer: (currentPage: number, pageCount: number) => {
             ]
           },
         ],
-        footer: (currentPage: number, pageCount: number) => {
+        footer: () => {
           return {
             stack: [
           {
@@ -939,7 +953,7 @@ footer: (currentPage: number, pageCount: number) => {
         },
         pageSize: 'LETTER',
         pageMargins: [40, 50, 40, 50]
-      };
+      });
 
       docDefinition.tableLayouts = {
         tablaConstancia: {
@@ -960,20 +974,12 @@ footer: (currentPage: number, pageCount: number) => {
     async descargarPdfPersonalBlob(data: ConstanciaPersonal, fileName: string) {
       const docDefinition = await this.generarConstanciaPersonalPdf(data);
       const pdfDoc = pdfMake.createPdf(docDefinition);
-      const blob = await new Promise<Blob | void>((resolve, reject) => {
-        pdfDoc.getBlob((blobResult: Blob) => {
-          if (blobResult && blobResult.size > 0) {
-            resolve(blobResult);
-          } else {
-            reject(new Error('PDF blob vacío'));
-          }
-        });
-      }).catch((err) => {
+      const blob = await pdfDoc.getBlob().catch((err) => {
         console.error('Error generando blob PDF:', err);
         throw err;
       });
 
-      if (!blob) return;
+      if (!blob || blob.size === 0) throw new Error('PDF blob vacío');
 
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -989,8 +995,8 @@ footer: (currentPage: number, pageCount: number) => {
   let logoBase64 = '';
   try {
     logoBase64 = await this.cargarImagenLocal('/ESCOLARES AZUL RIF GRANDE.png');
-  } catch (e) {
-    console.warn('No se pudo cargar el logo:', e);
+  } catch (error) {
+    console.warn('No se pudo cargar el logo:', error);
   }
 
   const montoNumero = Number(data?.monto) || 0;
@@ -1003,7 +1009,7 @@ footer: (currentPage: number, pageCount: number) => {
 
   const cuerpo = `HE RECIBIDO DE ${nombreCabecera} LA CANTIDAD DE ${(montoTexto || '').toUpperCase()} BOLIVARES EXACTOS (${montoExactos}) POR CONCEPTO DE ${(data?.concepto || '').toUpperCase()} SIN MÁS QUE OBJETAR FIRMO CONFORME`;
 
-  const docDefinition: any = {
+  const docDefinition = buildPdfDefinition({
     content: [
       {
         columns: [
@@ -1099,7 +1105,7 @@ footer: (currentPage: number, pageCount: number) => {
     },
     pageSize: 'LETTER',
     pageMargins: [40, 40, 40, 40]
-  };
+  });
 
   return docDefinition;
 }

@@ -156,6 +156,10 @@
   overflow-y: auto;
 }
 
+.modal-moneda-pdf {
+  max-width: 380px;
+}
+
 .modal {
   background: white;
   border-radius: 12px;
@@ -250,6 +254,24 @@
 .form-group input:focus {
   outline: none;
   border-color: #3b82f6;
+}
+
+.precio-dual {
+  display: flex;
+  gap: 8px;
+}
+
+.precio-dual input {
+  width: 50%;
+  flex: 1;
+  min-width: 0;
+}
+
+.tasa-actual-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #6b7280;
 }
 
 .form-group textarea {
@@ -392,9 +414,27 @@
 
 .total-row {
   display: flex;
-  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
   padding: 6px 0;
   font-size: 14px;
+}
+
+.total-row > span:first-child {
+  flex: 1;
+}
+
+.total-row .total-bs {
+  flex: 1;
+  text-align: right;
+}
+
+.total-row .total-usd {
+  flex: 1;
+  text-align: right;
+  color: #16a34a;
+  font-weight: 700;
+  font-size: 13px;
 }
 
 .total-bold {

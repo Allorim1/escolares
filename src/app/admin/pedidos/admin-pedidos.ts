@@ -1,9 +1,13 @@
 import { Component, inject, signal, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
 import { NotificationService } from '../../shared/data-access/notification.service';
-import { AuthService } from '../../shared/data-access/auth.service';
+import { NotificationModalService } from '../../shared/ui/notification-modal/notification-modal.service';
+import { EmptyStateComponent } from '../../shared/ui/empty-state/empty-state';
+import { SkeletonComponent } from '../../shared/ui/skeleton/skeleton';
+import { StatusBadgeComponent } from '../../shared/ui/status-badge/status-badge';
+import { AuthService, User } from '../../shared/data-access/auth.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { io, Socket } from 'socket.io-client';
 import { OrdersBackend, Order, OrderMessage } from '../../backend/data-access/orders.backend';
 import { GoogleMapsService } from '../../shared/services/google-maps.service';
@@ -19,21 +23,16 @@ interface DeliveryPerson {
    updatedAt: Date;
  }
 
-interface OrderItem {
-  productId: number | string;
-  title: string;
-  price: number;
-  quantity: number;
-  image: string;
-}
-
-interface OrderHistorial {
-  status: string;
-  fecha: Date;
-  observaciones?: string;
-}
-
-
+ interface RepartidorUser {
+   id: string;
+   deliveryPersonId?: string;
+   nombreCompleto?: string;
+   username: string;
+   telefono?: string;
+   activo?: boolean;
+   createdAt: string | Date;
+   updatedAt: string | Date;
+ }
 
 interface CompraNotificacion {
   tipo: 'compra';
@@ -48,17 +47,18 @@ interface CompraNotificacion {
 @Component({
   selector: 'app-admin-pedidos',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, EmptyStateComponent, SkeletonComponent, StatusBadgeComponent],
   templateUrl: './admin-pedidos.html',
   styleUrl: './admin-pedidos.css',
 })
 export class AdminPedidos implements OnInit, OnDestroy {
   private http = inject(HttpClient);
   private notificationService = inject(NotificationService);
+  private notificationModal = inject(NotificationModalService);
   authService = inject(AuthService);
   private ordersBackend = inject(OrdersBackend);
   private mapsService = inject(GoogleMapsService);
-  private intervalId: any;
+  private intervalId: ReturnType<typeof setInterval> | null = null;
   private socket: Socket | null = null;
   private socketSetupDone = false;
   private currentMessagesRoomId: string | null = null;
@@ -67,7 +67,10 @@ export class AdminPedidos implements OnInit, OnDestroy {
   loading = signal(true);
   selectedOrder = signal<Order | null>(null);
   filterStatus = signal('todos');
+  queueFilter = signal<'todos'|'sin_asignar'|'reasignar'|'incidencia'>('todos');
   searchTerm = signal('');
+  paginaActual = signal(1);
+  readonly pageSize = 8;
   imageModalOpen = signal(false);
   modalImageUrl = signal('');
   now = signal(Date.now());
@@ -91,9 +94,9 @@ export class AdminPedidos implements OnInit, OnDestroy {
 
   // Mapa
   @ViewChild('orderMapContainer', { static: false }) orderMapContainer!: ElementRef;
-  private map: any = null;
-  private repartidorMarker: any = null;
-  private directionsRenderer: any = null;
+  private map: google.maps.Map | null = null;
+  private repartidorMarker: google.maps.Marker | null = null;
+  private directionsRenderer: google.maps.DirectionsRenderer | null = null;
 
 // Modal de asignar repartidor
     showAssignDeliveryModal = signal(false);
@@ -101,6 +104,7 @@ export class AdminPedidos implements OnInit, OnDestroy {
     repartidorUsers = signal<DeliveryPerson[]>([]);
     selectedDeliveryPersonId = signal('');
     assignDeliveryError = signal('');
+  assignDeliveryReason = signal('');
     isAssigningDelivery = signal(false);
     loadingDeliveryPersons = signal(false);
 
@@ -118,12 +122,20 @@ export class AdminPedidos implements OnInit, OnDestroy {
   isLoadingMessages = signal(false);
   isSendingMessage = signal(false);
   messagesError = signal('');
+  showIncidentModal = signal(false);
+  incidentType = signal<'cliente_ausente'|'direccion_incorrecta'|'rechazo'|'danado'|'otro'>('otro');
+  incidentReason = signal('');
+  incidentNote = signal('');
+  incidentResolution = signal<'reprogramar'|'devolver'|'cancelar'|''>('');
+  incidentError = signal('');
+  isReportingIncident = signal(false);
 
   statusOptions = [
     { value: 'todos', label: 'Todos' },
     { value: 'confirmar', label: 'Por confirmar' },
     { value: 'pendiente', label: 'Pendiente' },
     { value: 'procesando', label: 'Procesando' },
+    { value: 'procesado', label: 'Aceptado repartidor' },
     { value: 'enviado', label: 'Enviado' },
     { value: 'entregado', label: 'Entregado' },
     { value: 'cancelado', label: 'Cancelado' },
@@ -133,6 +145,7 @@ export class AdminPedidos implements OnInit, OnDestroy {
     confirmar: '#ffc107',
     pendiente: '#17a2b8',
     procesando: '#6f42c1',
+    procesado: '#0ea5e9',
     enviado: '#007bff',
     entregado: '#28a745',
     cancelado: '#dc3545',
@@ -140,17 +153,17 @@ export class AdminPedidos implements OnInit, OnDestroy {
 
 
 
-private tienePermisosAdmin(user: any): boolean {
+private tienePermisosAdmin(user: User | null): boolean {
+      if (!user) return false;
       if (user.rol === 'root' || user.isAdmin) {
        return true;
      }
     
     // Verificar permisos específicos que otorgan acceso al panel admin
     const permisosAdmin = [
-      'pedidos_ver', 'tasas_gestionar', 'tasas_ver', 'facturas_registrar',
-      'facturas_gestionar', 'gastos_gestionar', 'nomina_ver', 'documentos_ver',
-      'conversion_gestionar', 'chat_ver', 'caja_ver', 'ver_proveedores',
-      'ver_retenciones', 'ver_libro_compras', 'inicio_gestionar', 'productos_gestionar',
+      'pedidos_ver', 'facturas_registrar',
+      'chat_ver',
+      'inicio_gestionar', 'productos_gestionar',
       'marcas_ver', 'lineas_ver', 'ofertas_ver', 'usuarios_gestionar', 
       'roles_gestionar', 'manuales_ver'
     ];
@@ -212,7 +225,7 @@ private tienePermisosAdmin(user: any): boolean {
           this.handleDeliveryLocationUpdate(data);
         });
         
-        this.socket.on('nuevo-mensaje-pedido', (data: any) => {
+        this.socket.on('nuevo-mensaje-pedido', (data: OrderMessage) => {
           this.handleNewOrderMessage(data);
         });
         
@@ -220,7 +233,7 @@ private tienePermisosAdmin(user: any): boolean {
           console.log('WebSocket desconectado');
         });
         
-        this.socket.on('connect_error', (error: any) => {
+        this.socket.on('connect_error', (error: Error) => {
           console.error('Error en WebSocket:', error);
         });
       }
@@ -272,7 +285,7 @@ private mostrarNotificacionCompra(notificacion: CompraNotificacion) {
       }
     }
 
-  private handleNewOrderMessage(data: any) {
+  private handleNewOrderMessage(data: OrderMessage) {
     const currentOrder = this.selectedOrder();
     if (currentOrder && currentOrder.id === data.orderId) {
       const currentMessages = this.messages();
@@ -312,10 +325,7 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
        
        // Clear previous marker
        if (this.repartidorMarker) {
-         const m = this.repartidorMarker as any;
-         if (m.setMap) {
-           m.setMap(null);
-         }
+         this.repartidorMarker.setMap(null);
        }
        
        // Update marker position
@@ -328,7 +338,7 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
        // Recalculate route
        const directionsService = this.mapsService.createDirectionsService();
        this.directionsRenderer?.setMap(null);
-       this.directionsRenderer = new (window as any).google.maps.DirectionsRenderer({
+       this.directionsRenderer = new google.maps.DirectionsRenderer({
          map: this.map,
          suppressMarkers: false,
          polylineOptions: {
@@ -341,9 +351,9 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
          {
            origin: repartidorPosition,
            destination: clientePosition,
-           travelMode: (window as any).google.maps.TravelMode.DRIVING,
+           travelMode: google.maps.TravelMode.DRIVING,
          },
-         (result: any, status: any) => {
+         (result: google.maps.DirectionsResult, status: string) => {
            if (status === 'OK' && result) {
              this.directionsRenderer?.setDirections(result);
              
@@ -351,7 +361,7 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
              const bounds = this.mapsService.createLatLngBounds();
              bounds.extend(repartidorPosition);
              bounds.extend(clientePosition);
-             (this.map as any)?.fitBounds(bounds, 80);
+             this.map?.fitBounds(bounds, 80);
            }
          }
        );
@@ -367,7 +377,7 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
 		        this.orders.set(orders);
 		        this.loading.set(false);
 		      },
-		      error: (err: any) => {
+		      error: (err: HttpErrorResponse) => {
 		        console.error('Error loading orders:', err);
 		        this.loading.set(false);
 		        this.notificationService.error(
@@ -387,8 +397,8 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
 		      if (this.filterStatus() !== 'todos') {
 		        result = result.filter(o => o.status === this.filterStatus());
 		      }
-		      if (this.searchTerm()) {
-		        const term = this.searchTerm().toLowerCase();
+		      const term = this.searchTerm().trim().toLowerCase();
+		      if (term) {
 		        result = result.filter(o =>
 		          o.nombre?.toLowerCase().includes(term) ||
 		          o.cedula?.toLowerCase().includes(term) ||
@@ -402,6 +412,49 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
 		      return [];
 		    }
 		  }
+
+  get totalPaginasPedidos(): number {
+    return Math.max(1, Math.ceil(this.filteredOrders.length / this.pageSize));
+  }
+
+  get pedidosPaginados(): Order[] {
+    const page = Math.min(this.paginaActual(), this.totalPaginasPedidos);
+    const start = (page - 1) * this.pageSize;
+    return this.filteredOrders.slice(start, start + this.pageSize);
+  }
+
+  irPaginaPedidos(p: number) {
+    const page = Math.max(1, Math.min(p, this.totalPaginasPedidos));
+    this.paginaActual.set(page);
+  }
+
+  onFilterStatusChange(status: string) {
+    this.filterStatus.set(status);
+    this.paginaActual.set(1);
+  }
+
+  onQueueFilterChange(queue: 'todos'|'sin_asignar'|'reasignar'|'incidencia') {
+    this.queueFilter.set(queue);
+    this.paginaActual.set(1);
+  }
+
+  onSearchTermChange(term: string) {
+    this.searchTerm.set(term);
+    this.paginaActual.set(1);
+  }
+
+  getStatusTone(status: string): 'success'|'warning'|'danger'|'info'|'neutral' {
+    switch (status) {
+      case 'entregado': return 'success';
+      case 'cancelado': return 'danger';
+      case 'procesando':
+      case 'procesado':
+      case 'enviado': return 'info';
+      case 'confirmar':
+      case 'pendiente': return 'warning';
+      default: return 'neutral';
+    }
+  }
 
 	  selectOrder(order: Order) {
 	    this.selectedOrder.set(order);
@@ -422,29 +475,17 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
    updateStatus(orderId: string, newStatus: string) {
       const order = this.selectedOrder();
       const wasConfirmed = order && order.status === 'confirmar';
-      const isPendiente = newStatus === 'pendiente';
-      this.http.put<any>(`/api/orders/${orderId}/status`, {
-        status: newStatus,
-        observaciones: ''
-      }).subscribe({
+      this.ordersBackend.updateOrderStatus(orderId, newStatus as any, '').subscribe({
         next: (updatedOrder) => {
           this.loadOrders();
-          // Show notification if order changed to pendiente
-          if (wasConfirmed && isPendiente) {
-            this.notificationService.success(
-              'Pedido Confirmado',
-              'El pedido #' + orderId.slice(-8) + ' ha sido confirmado y está pendiente de procesamiento'
-            );
+          if (wasConfirmed && newStatus === 'pendiente') {
+            this.notificationService.success('Pedido confirmado', 'El pedido #' + orderId.slice(-8) + ' fue confirmado.');
+          } else {
+            this.notificationService.success('Pedidos', 'Estado actualizado');
           }
-          if (this.selectedOrder()?.id === orderId) {
-            this.selectedOrder.set(updatedOrder);
-          }
-          alert('Estado actualizado');
+          if (this.selectedOrder()?.id === orderId) this.selectedOrder.set(updatedOrder);
         },
-        error: (err) => {
-          console.error('Error updating status:', err);
-          alert('Error al actualizar estado');
-        }
+        error: (err) => this.notificationModal.fromHttpError(err, 'Error al actualizar estado'),
       });
     }
 
@@ -454,7 +495,7 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
   }
 
   hasComprobante(order: Order): boolean {
-    return !!(order as any).fotoComprobante;
+    return !!order.fotoComprobante;
   }
 
   getPaymentMethodLabel(method: string): string {
@@ -485,15 +526,23 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
 		    return orders.filter(o => o.status === status).length;
 		  }
 
-	  isStatusDisabled(statusValue: string): boolean {
-	    const currentStatus = this.selectedOrder()?.status;
-	    if (!currentStatus) return true;
-    if (currentStatus === 'entregado' || currentStatus === 'cancelado') {
-      return true;
-    }
-    if (statusValue === 'entregado' && !this.selectedOrder()?.facturaImage) {
-      return true;
-    }
+  private readonly orderTransitions: Record<string, string[]> = {
+    confirmar: ['pendiente', 'cancelado'],
+    pendiente: ['procesando', 'cancelado'],
+    procesando: ['procesado', 'enviado', 'cancelado'],
+    procesado: ['enviado', 'procesando', 'cancelado'],
+    enviado: ['entregado', 'cancelado'],
+    entregado: [],
+    cancelado: [],
+  };
+
+  isStatusDisabled(statusValue: string): boolean {
+    const currentStatus = this.selectedOrder()?.status;
+    if (!currentStatus || statusValue === 'todos') return true;
+    if (currentStatus === statusValue) return true;
+    const allowed = this.orderTransitions[currentStatus] || [];
+    if (!allowed.includes(statusValue)) return true;
+    if (statusValue === 'entregado' && !this.selectedOrder()?.facturaImage) return true;
     return false;
   }
 
@@ -543,34 +592,20 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
       const order = this.selectedOrder();
       const motivo = this.cancelReason().trim();
       const clave = this.supervisorKey().trim();
-
-      if (!motivo) {
-        this.cancelError.set('Por favor ingresa un motivo de cancelación');
-        return;
-      }
-      if (!clave) {
-        this.cancelError.set('Por favor ingresa la clave de supervisor');
-        return;
-      }
+      if (!motivo) { this.cancelError.set('Por favor ingresa un motivo de cancelación'); return; }
+      if (!clave) { this.cancelError.set('Por favor ingresa la clave de supervisor'); return; }
       if (!order) return;
-
       this.isCancelling.set(true);
       this.cancelError.set('');
-
-      this.http.put<any>(`/api/orders/${order.id}/cancel-authorize`, {
-        motivo,
-        claveSupervisor: clave
-      }).subscribe({
+      this.ordersBackend.cancelOrderAuthorized(order.id, motivo, clave).subscribe({
         next: (updatedOrder) => {
           this.isCancelling.set(false);
           this.closeCancelModal();
           this.loadOrders();
-          if (this.selectedOrder()?.id === order.id) {
-            this.selectedOrder.set(updatedOrder);
-          }
-          alert('Pedido cancelado correctamente');
+          if (this.selectedOrder()?.id === order.id) this.selectedOrder.set(updatedOrder);
+          this.notificationService.success('Pedidos', 'Pedido cancelado correctamente');
         },
-        error: (err: any) => {
+        error: (err: HttpErrorResponse) => {
           this.isCancelling.set(false);
           this.cancelError.set(err.error?.error || 'Error al cancelar pedido');
         }
@@ -651,37 +686,46 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
     reader.readAsDataURL(file);
   }
 
-   uploadFactura() {
+    uploadFactura() {
+
       const order = this.selectedOrder();
-      const file = this.facturaFile();
+
       const preview = this.facturaPreview();
 
-      if (!file || !preview) {
-        this.facturaError.set('Selecciona una imagen para subir');
-        return;
-      }
+      if (!preview) { this.facturaError.set('Selecciona una imagen para subir'); return; }
+
       if (!order) return;
 
       this.isUploadingFactura.set(true);
+
       this.facturaError.set('');
 
-      this.http.put<any>(`/api/orders/${order.id}/factura`, {
-        facturaImage: preview
-      }).subscribe({
+      this.ordersBackend.uploadFactura(order.id, preview).subscribe({
+
         next: (updatedOrder) => {
+
           this.isUploadingFactura.set(false);
+
           this.closeFacturaModal();
+
           this.loadOrders();
-          if (this.selectedOrder()?.id === order.id) {
-            this.selectedOrder.set(updatedOrder);
-          }
-          alert('Factura subida correctamente');
+
+          if (this.selectedOrder()?.id === order.id) this.selectedOrder.set(updatedOrder);
+
+          this.notificationService.success('Pedidos', 'Factura subida correctamente');
+
         },
-        error: (err: any) => {
+
+        error: (err: HttpErrorResponse) => {
+
           this.isUploadingFactura.set(false);
+
           this.facturaError.set(err.error?.error || 'Error al subir factura');
+
         }
+
       });
+
     }
 
   // --- Asignar repartidor ---
@@ -700,7 +744,7 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
   }
 
   loadRepartidorUsers() {
-    this.http.get<any[]>('/api/users?role=repartidor').subscribe({
+    this.http.get<RepartidorUser[]>('/api/users?role=repartidor').subscribe({
       next: (users) => {
         const repartidores = users.map(user => {
           const deliveryPersonId = user.deliveryPersonId || user.id;
@@ -745,48 +789,38 @@ private async updateMapWithNewLocation(lat: number, lng: number) {
   openAssignDeliveryModal() {
     this.showAssignDeliveryModal.set(true);
     this.assignDeliveryError.set('');
+    this.assignDeliveryReason.set('');
     this.selectedDeliveryPersonId.set(this.selectedOrder()?.deliveryPersonId || '');
-    if (this.deliveryPersons().length === 0) {
-      this.loadDeliveryPersons();
-    }
+    if (this.deliveryPersons().length === 0) this.loadDeliveryPersons();
   }
 
   closeAssignDeliveryModal() {
     this.showAssignDeliveryModal.set(false);
+    this.assignDeliveryReason.set('');
   }
 
   assignDeliveryPerson() {
     const order = this.selectedOrder();
     const selectedId = this.selectedDeliveryPersonId();
-    if (!selectedId) {
-      this.assignDeliveryError.set('Por favor selecciona un repartidor');
-      return;
-    }
+    if (!selectedId) { this.assignDeliveryError.set('Por favor selecciona un repartidor'); return; }
     if (!order) return;
-
     const selectedPerson = this.getAvailableDeliveryPersons().find(p => p.id === selectedId);
-    if (!selectedPerson) {
-      this.assignDeliveryError.set('Repartidor no encontrado');
-      return;
-    }
+    if (!selectedPerson) { this.assignDeliveryError.set('Repartidor no encontrado'); return; }
+    const isReassign = !!order.deliveryPersonId && order.deliveryPersonId !== selectedId;
+    const motivo = this.assignDeliveryReason().trim();
+    if (isReassign && !motivo) { this.assignDeliveryError.set('Indica el motivo de reasignación'); return; }
 
     this.isAssigningDelivery.set(true);
     this.assignDeliveryError.set('');
-
-    this.http.put<any>(`/api/orders/${order.id}/assign-delivery`, {
-      deliveryPersonId: selectedPerson.id,
-      deliveryPersonName: selectedPerson.nombre
-    }).subscribe({
+    this.ordersBackend.assignDelivery(order.id, selectedPerson.id, selectedPerson.nombre, motivo).subscribe({
       next: (updatedOrder) => {
         this.isAssigningDelivery.set(false);
         this.closeAssignDeliveryModal();
         this.loadOrders();
-        if (this.selectedOrder()?.id === order.id) {
-          this.selectedOrder.set(updatedOrder);
-        }
-        alert('Repartidor asignado correctamente');
+        if (this.selectedOrder()?.id === order.id) this.selectedOrder.set(updatedOrder);
+        this.notificationService.success('Pedidos', isReassign ? 'Repartidor reasignado correctamente' : 'Repartidor asignado correctamente');
       },
-      error: (err: any) => {
+      error: (err: HttpErrorResponse) => {
         this.isAssigningDelivery.set(false);
         this.assignDeliveryError.set(err.error?.error || 'Error al asignar repartidor');
       }
@@ -820,6 +854,20 @@ closeDeliveryPersonModal() {
      this.selectedDeliveryPerson.set(null);
    }
 
+  openIncidentModal() { this.showIncidentModal.set(true); this.incidentReason.set(''); this.incidentNote.set(''); this.incidentType.set('otro'); this.incidentResolution.set(''); this.incidentError.set(''); }
+  closeIncidentModal() { this.showIncidentModal.set(false); }
+  reportIncident() {
+    const order = this.selectedOrder();
+    if (!order) return;
+    const reason = this.incidentReason().trim();
+    if (!reason) { this.incidentError.set('Indica el motivo de la incidencia'); return; }
+    this.isReportingIncident.set(true); this.incidentError.set('');
+    this.ordersBackend.reportIncident(order.id, { type: this.incidentType(), reason, note: this.incidentNote().trim() || undefined, resolution: this.incidentResolution() || undefined }).subscribe({
+      next: (updated) => { this.isReportingIncident.set(false); this.closeIncidentModal(); this.loadOrders(); this.selectedOrder.set(updated); this.notificationService.success('Pedidos', 'Incidencia registrada'); },
+      error: (err) => { this.isReportingIncident.set(false); this.incidentError.set(err?.error?.error || 'No se pudo registrar incidencia'); }
+    });
+  }
+
    closeOrderMapModal() {
      this.openOrderMapModal.set(null);
      // Limpiar mapa
@@ -827,18 +875,12 @@ closeDeliveryPersonModal() {
      
      // Clear markers using setMap for both Marker and AdvancedMarkerElement
      if (this.repartidorMarker) {
-       const m = this.repartidorMarker as any;
-       if (m.setMap) {
-         m.setMap(null);
-       }
+       this.repartidorMarker.setMap(null);
        this.repartidorMarker = null;
      }
      
      if (this.directionsRenderer) {
-       const d = this.directionsRenderer as any;
-       if (d.setMap) {
-         d.setMap(null);
-       }
+       this.directionsRenderer.setMap(null);
        this.directionsRenderer = null;
      }
    }
@@ -883,7 +925,7 @@ closeDeliveryPersonModal() {
             center: initialCenter,
             zoom: 12,
           });
-          this.directionsRenderer = new (window as any).google.maps.DirectionsRenderer({
+          this.directionsRenderer = new google.maps.DirectionsRenderer({
             map: this.map,
             suppressMarkers: false,
           });
@@ -895,10 +937,7 @@ closeDeliveryPersonModal() {
           
           // Limpiar marcadores anteriores
           if (this.repartidorMarker) {
-            const m = this.repartidorMarker as any;
-            if (m.setMap) {
-              m.setMap(null);
-            }
+            this.repartidorMarker.setMap(null);
           }
           
           // Crear marcador del repartidor
@@ -910,7 +949,7 @@ closeDeliveryPersonModal() {
           
           // Calcular y mostrar ruta
           this.directionsRenderer?.setMap(null);
-          this.directionsRenderer = new (window as any).google.maps.DirectionsRenderer({
+          this.directionsRenderer = new google.maps.DirectionsRenderer({
             map: this.map,
             suppressMarkers: false,
             polylineOptions: {
@@ -924,9 +963,9 @@ closeDeliveryPersonModal() {
             {
               origin: repartidorPosition,
               destination: clientePosition,
-              travelMode: (window as any).google.maps.TravelMode.DRIVING,
+              travelMode: google.maps.TravelMode.DRIVING,
             },
-            (result: any, status: any) => {
+            (result: google.maps.DirectionsResult, status: string) => {
               if (status === 'OK' && result) {
                 this.directionsRenderer?.setDirections(result);
                 
@@ -934,15 +973,15 @@ closeDeliveryPersonModal() {
                 const bounds = this.mapsService.createLatLngBounds();
                 bounds.extend(repartidorPosition);
                 bounds.extend(clientePosition);
-                (this.map as any)?.fitBounds(bounds, 50);
+                this.map?.fitBounds(bounds, 50);
               }
             }
           );
         } else {
           // Solo mostrar ubicación del cliente
           this.directionsRenderer?.setMap(null);
-          (this.map as any)?.setCenter(clientePosition);
-          (this.map as any)?.setZoom(16);
+          this.map?.setCenter(clientePosition);
+          this.map?.setZoom(16);
         }
       } catch (error) {
         console.error('Error loading map:', error);
@@ -980,7 +1019,7 @@ closeDeliveryPersonModal() {
     this.isLoadingMessages.set(true);
     this.messagesError.set('');
     
-    this.http.get<any[]>(`/api/order-messages/order/${orderId}`).subscribe({
+    this.http.get<OrderMessage[]>(`/api/order-messages/order/${orderId}`).subscribe({
       next: (messages) => {
         const normalized = messages.map(m => ({ ...m, _id: typeof m._id === 'string' ? m._id : String(m._id || '') }));
         this.messages.set(normalized);
@@ -988,7 +1027,6 @@ closeDeliveryPersonModal() {
         
         if (messages.length > 0) {
           this.http.put(`/api/order-messages/order/${orderId}/leer`, {}).subscribe({
-            next: () => {},
             error: (err) => console.error('Error marcando mensajes como leídos:', err)
           });
         }

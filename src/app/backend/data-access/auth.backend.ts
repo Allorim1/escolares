@@ -2,13 +2,32 @@ import { Injectable, signal, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { tap } from 'rxjs/operators';
-import { User, UserSession } from '../models';
+import { User, UserSession, UserSessionsResponse } from '../models';
 import { TokenRenewalService } from '../../shared/data-access/token-renewal.service';
+
+interface LoginResponse extends User {
+  accessToken?: string;
+  refreshToken?: string;
+}
+
+interface PasswordAuditRecord {
+  id: string;
+  userId: string;
+  username: string;
+  email: string;
+  contrasena: string;
+  rol: string;
+  fecha: string;
+  accion: string;
+}
 
 @Injectable({
   providedIn: 'root',
 })
 export class AuthBackend {
+  private http = inject(HttpClient);
+  private router = inject(Router);
+
   private readonly API_URL = '/api/auth';
   private readonly STORAGE_KEY_SESSION = 'user';
   private tokenRenewalService = inject(TokenRenewalService);
@@ -29,10 +48,7 @@ export class AuthBackend {
     isAdmin: true,
   };
 
-  constructor(
-    private http: HttpClient,
-    private router: Router,
-  ) {
+  constructor() {
     this.loadFromStorage();
   }
 
@@ -43,7 +59,9 @@ export class AuthBackend {
         const user = JSON.parse(stored);
         this.currentUser.set(user);
         this.isLoggedIn.set(true);
-        this.isAdmin.set(user.isAdmin || user.rol === 'root' || user.rol === 'admin' || user.rol === 'repartidor');
+        this.isAdmin.set(
+          user.isAdmin || user.rol === 'root' || user.rol === 'admin' || user.rol === 'repartidor',
+        );
         // Start token renewal service if user is already logged in
         const accessToken = localStorage.getItem('accessToken');
         const refreshToken = localStorage.getItem('refreshToken');
@@ -54,51 +72,66 @@ export class AuthBackend {
     }
   }
 
-  register(username: string, email: string, password: string, extraData?: { 
-    rif?: string; 
-    telefono?: string; 
-    direccion?: string; 
-    tipoPersona?: string; 
-    nombreCompleto?: string; 
-    genero?: string;
-    tipoDocumento?: string;
-    numeroDocumento?: string;
-  }) {
+  register(
+    username: string,
+    email: string,
+    password: string,
+    extraData?: {
+      rif?: string;
+      telefono?: string;
+      direccion?: string;
+      tipoPersona?: string;
+      nombreCompleto?: string;
+      genero?: string;
+      tipoDocumento?: string;
+      numeroDocumento?: string;
+    },
+    turnstileToken?: string,
+  ) {
     this.registerError.set(null);
     this.registerSuccess.set(false);
 
-    this.http.post<any>(`${this.API_URL}/register`, { username, email, password, ...extraData }).subscribe({
-      next: (response) => {
-        this.registerSuccess.set(true);
-      },
-      error: (error) => {
-        this.registerError.set(error.error?.error || 'Error al registrar usuario');
-      },
-    });
+    this.http
+      .post<void>(`${this.API_URL}/register`, {
+        username,
+        email,
+        password,
+        turnstileToken,
+        ...extraData,
+      })
+      .subscribe({
+        next: () => {
+          this.registerSuccess.set(true);
+        },
+        error: (error) => {
+          this.registerError.set(error.error?.error || 'Error al registrar usuario');
+        },
+      });
   }
 
-  login(usernameOrEmail: string, password: string) {
+  login(usernameOrEmail: string, password: string, turnstileToken?: string) {
     this.loginError.set(null);
     this.loginLoading.set(true);
 
     const isEmail = usernameOrEmail.includes('@');
     const payload = isEmail
-      ? { email: usernameOrEmail, password }
-      : { username: usernameOrEmail, password };
+      ? { email: usernameOrEmail, password, turnstileToken }
+      : { username: usernameOrEmail, password, turnstileToken };
 
-    this.http.post<any>(`${this.API_URL}/login`, payload, { withCredentials: true }).subscribe({
+    this.http.post<LoginResponse>(`${this.API_URL}/login`, payload, { withCredentials: true }).subscribe({
       next: (response) => {
         this.currentUser.set(response);
         this.isLoggedIn.set(true);
-        this.isAdmin.set(response.isAdmin || response.rol === 'root' || response.rol === 'admin' || response.rol === 'repartidor');
+        this.isAdmin.set(
+          response.isAdmin ||
+            response.rol === 'root' ||
+            response.rol === 'admin' ||
+            response.rol === 'repartidor',
+        );
         this.saveToStorage(response);
-        if (response.accessToken) {
-          this.saveToken(response.accessToken);
-          if (response.refreshToken) {
-            localStorage.setItem('refreshToken', response.refreshToken);
-          }
-        }
-        // Start token renewal service after successful login
+        // Web login uses httpOnly cookies. Do not persist tokens in localStorage.
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
         this.tokenRenewalService.start();
         this.loginLoading.set(false);
         if (response.rol === 'repartidor') {
@@ -109,14 +142,29 @@ export class AuthBackend {
           this.router.navigate(['/panel/perfil']);
         }
       },
-      error: () => {
+      error: (err) => {
         this.loginLoading.set(false);
-        this.loginError.set('Credenciales inválidas');
+        // Antes se mostraba siempre "Credenciales inválidas", incluso cuando el backend
+        // respondía 429 (demasiados intentos) o 403 (Turnstile falló). Eso hacía pensar
+        // al usuario que la contraseña estaba mal y lo empujaba a reintentar más rápido,
+        // agotando aún más el cupo del limiter. Ahora se muestra el motivo real.
+        this.loginError.set(err.error?.error || 'Credenciales inválidas');
       },
     });
   }
 
   logout() {
+    const token = this.getToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    // Avisa al backend para que la sesión quede marcada como cerrada.
+    // No bloquea el logout local si falla (token ya vencido, sin red, etc.)
+    this.http.post(`${this.API_URL}/logout`, {}, { headers, withCredentials: true }).subscribe({
+      error: (error) => console.error('Error cerrando la sesión en el servidor:', error),
+    });
+
     // Stop token renewal service
     this.tokenRenewalService.stop();
     this.currentUser.set(null);
@@ -133,7 +181,7 @@ export class AuthBackend {
     const userId = this.currentUser()?.id;
     if (!userId) return;
 
-    return this.http.put<any>(`${this.API_URL}/profile`, { ...profileData }).pipe(
+    return this.http.put<User>(`${this.API_URL}/profile`, { ...profileData }).pipe(
       tap({
         next: (response) => {
           this.currentUser.set(response);
@@ -152,7 +200,7 @@ export class AuthBackend {
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
-    return this.http.get<any[]>(`${this.API_URL}/users`, { headers });
+    return this.http.get<User[]>(`${this.API_URL}/users`, { headers });
   }
 
   private getToken(): string | null {
@@ -169,16 +217,25 @@ export class AuthBackend {
   }
 
   updateUserRol(targetUserId: string, rol: 'usuario' | 'repartidor', rolId?: string) {
-    return this.http.put<any>(`${this.API_URL}/users/rol`, { targetUserId, rol, rolId });
+    return this.http.put<User>(`${this.API_URL}/users/rol`, { targetUserId, rol, rolId });
   }
 
-  getAllSessions() {
+  getAllSessions(
+    params: { estado?: 'todas' | 'activas' | 'cerradas'; limit?: number; skip?: number } = {},
+  ) {
     const token = this.getToken();
     const headers: Record<string, string> = {};
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
-    return this.http.get<UserSession[]>(`${this.API_URL}/sessions`, { headers });
+    const queryParams: Record<string, string> = {};
+    if (params.estado) queryParams['estado'] = params.estado;
+    if (params.limit != null) queryParams['limit'] = String(params.limit);
+    if (params.skip != null) queryParams['skip'] = String(params.skip);
+    return this.http.get<UserSessionsResponse>(`${this.API_URL}/sessions`, {
+      headers,
+      params: queryParams,
+    });
   }
 
   getMySessions() {
@@ -208,10 +265,48 @@ export class AuthBackend {
     return this.http.delete(`${this.API_URL}/sessions/user/${userId}`, { headers });
   }
 
+  getAllPasswords() {
+    const token = this.getToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    return this.http.get<PasswordAuditRecord[]>(`${this.API_URL}/passwords`, { headers });
+  }
+
+  searchPasswords(term: string) {
+    const token = this.getToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    return this.http.get<PasswordAuditRecord[]>(`${this.API_URL}/passwords`, {
+      headers,
+      params: { q: term },
+    });
+  }
+
+  updatePasswordFromAudit(data: { userId: string; contrasena: string }) {
+    const token = this.getToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    return this.http.put(`${this.API_URL}/passwords`, data, { headers });
+  }
+
+  deletePassword(id: string) {
+    const token = this.getToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    return this.http.delete(`${this.API_URL}/passwords/${encodeURIComponent(id)}`, { headers });
+  }
+
   private saveToStorage(user: User) {
     if (typeof window !== 'undefined' && window.localStorage) {
       localStorage.setItem(this.STORAGE_KEY_SESSION, JSON.stringify(user));
     }
   }
 }
-

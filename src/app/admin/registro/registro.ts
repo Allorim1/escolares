@@ -1,7 +1,7 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, HostListener, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { NotificationModalService } from '../../shared/ui/notification-modal/notification-modal.service';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { jsPDF } from 'jspdf';
 import { RegistroService, Registro } from '../../shared/data-access/registro.service';
 
@@ -13,12 +13,14 @@ import { RegistroService, Registro } from '../../shared/data-access/registro.ser
   styleUrl: './registro.css',
 })
 export class AdminRegistro implements OnInit {
+  private notifications = inject(NotificationModalService);
   registroService = inject(RegistroService);
 
   filtroModulo = '';
   filtroBusqueda = '';
   mostrarModal = false;
   registroSeleccionado: Registro | null = null;
+  private lastFocused: HTMLElement | null = null;
 
   fechaDesde = '';
   fechaHasta = '';
@@ -26,7 +28,7 @@ export class AdminRegistro implements OnInit {
   paginaActual = 1;
   registrosPorPagina = 20;
 
-  ngOnInit() {
+  async ngOnInit() {
     this.registroService.loadRegistros();
   }
 
@@ -76,7 +78,7 @@ export class AdminRegistro implements OnInit {
     return Math.ceil(this.registrosFiltrados.length / this.registrosPorPagina);
   }
 
-  cambiarPagina(pagina: number) {
+  async cambiarPagina(pagina: number) {
     if (pagina >= 1 && pagina <= this.totalPaginasRegistros) {
       this.paginaActual = pagina;
     }
@@ -89,18 +91,21 @@ export class AdminRegistro implements OnInit {
     return Array.from(modulos);
   }
 
-  verDetalle(registro: Registro) {
+  async verDetalle(registro: Registro) {
+    this.lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.registroSeleccionado = registro;
     this.mostrarModal = true;
   }
 
-  cerrarModal() {
+  async cerrarModal() {
     this.mostrarModal = false;
     this.registroSeleccionado = null;
+    const el=this.lastFocused; this.lastFocused=null; setTimeout(()=>el?.focus(),0);
   }
 
-  limpiarRegistros() {
-    if (confirm('¿Estás seguro de que deseas eliminar todos los registros?')) {
+  async limpiarRegistros() {
+    const ok = await this.notifications.confirm({ titulo: 'Confirmar acción', mensaje: '¿Estás seguro de que deseas eliminar todos los registros?', tipo: 'danger', confirmarTexto: 'Eliminar' });
+    if (ok) {
       this.registroService.limpiarRegistros();
     }
   }
@@ -113,7 +118,8 @@ export class AdminRegistro implements OnInit {
     this.filtroModulo = '';
   }
 
-  formatearFecha(fecha: Date | string): string {
+  formatearFecha(fecha: Date | string | undefined): string {
+    if (!fecha) return '';
     const date = new Date(fecha);
     return date.toLocaleString('es-VE', {
       year: 'numeric',
@@ -143,7 +149,7 @@ export class AdminRegistro implements OnInit {
       registros = registros.filter(r => new Date(r.fecha) <= hasta);
     }
     if (registros.length === 0) {
-      alert('No hay registros para este módulo');
+      this.notifications.info('No hay registros para este módulo');
       return;
     }
 
@@ -161,34 +167,33 @@ export class AdminRegistro implements OnInit {
 
     let y = 45;
     const lineHeight = 7;
-    const maxLinesPerPage = 26;
 
     doc.setFontSize(9);
     doc.setTextColor(0);
     doc.setFillColor(230, 240, 250);
     doc.rect(14, y - 4, pageWidth - 28, 8, 'F');
-    doc.setFont(undefined as any, 'bold');
+    doc.setFont('helvetica', 'bold');
     doc.text('Fecha', 16, y);
     doc.text('Acción', 50, y);
     doc.text('Descripción', 80, y);
     doc.text('Usuario', 175, y);
     
     y += lineHeight;
-    doc.setFont(undefined as any, 'normal');
+    doc.setFont('helvetica', 'normal');
 
-    registros.forEach((registro, index) => {
+    registros.forEach((registro) => {
       if (y > 270) {
         doc.addPage();
         y = 20;
         doc.setFillColor(230, 240, 250);
         doc.rect(14, y - 4, pageWidth - 28, 8, 'F');
-        doc.setFont(undefined as any, 'bold');
+        doc.setFont('helvetica', 'bold');
         doc.text('Fecha', 16, y);
         doc.text('Acción', 50, y);
         doc.text('Descripción', 80, y);
         doc.text('Usuario', 175, y);
         y += lineHeight;
-        doc.setFont(undefined as any, 'normal');
+        doc.setFont('helvetica', 'normal');
       }
 
       const fecha = this.formatearFecha(registro.fecha).substring(0, 16);
@@ -205,4 +210,7 @@ export class AdminRegistro implements OnInit {
     doc.save(`registros_${modulo}_${new Date().toISOString().split('T')[0]}.pdf`);
     target.value = '';
   }
+
+  @HostListener('document:keydown.escape')
+  onEscape() { if (this.mostrarModal) this.cerrarModal(); }
 }

@@ -8,7 +8,6 @@ import Panel from './panel/panel';
 import { Admin } from './admin/admin';
 import { adminOrRepartidorGuard } from './shared/guards/admin-or-repartidor.guard';
 import { noAuthGuard } from './shared/guards/no-auth.guard';
-import { Login } from './login/login';
 import { authGuard } from './shared/guards/auth.guard';
 import { repartidorGuard } from './shared/guards/repartidor.guard';
 import { Routes } from '@angular/router';
@@ -21,6 +20,12 @@ export const routes: Routes = [
   {
     path: 'products',
     loadChildren: () => import('./products/features/product-shell/product.route'),
+  },
+  {
+    // Catálogo de productos que sellhub (EscolaresPRO) marca con "Ver en web".
+    // De momento es privado: sin enlace en el menú y con noindex.
+    path: 'catalogo',
+    loadComponent: () => import('./catalogo/catalogo').then((m) => m.Catalogo),
   },
   {
     path: 'cart',
@@ -59,6 +64,10 @@ export const routes: Routes = [
   {
     path: 'privacidad',
     loadComponent: () => import('./privacidad/privacidad').then((m) => m.Privacidad),
+  },
+  {
+    path: 'eliminar-cuenta',
+    loadComponent: () => import('./eliminar-cuenta/eliminar-cuenta').then((m) => m.EliminarCuenta),
   },
 {
     path: 'panel',
@@ -149,20 +158,8 @@ export const routes: Routes = [
             loadComponent: () => import('./admin/roles/admin-roles').then((m) => m.AdminRoles),
           },
           {
-            path: 'costo-tasa',
-            loadComponent: () => import('./admin/costo-tasa/costo-tasa').then((m) => m.CostoTasa),
-          },
-          {
             path: 'registro',
             loadComponent: () => import('./admin/registro/registro').then((m) => m.AdminRegistro),
-          },
-          {
-            path: 'facturacion',
-            loadComponent: () => import('./admin/facturacion/facturacion').then((m) => m.AdminFacturacion),
-          },
-          {
-            path: 'cuentas-por-pagar',
-            loadComponent: () => import('./admin/cuentas-por-pagar/cuentas-por-pagar').then((m) => m.CuentasPorPagar),
           },
            {
              path: 'noticias',
@@ -173,36 +170,12 @@ export const routes: Routes = [
             loadComponent: () => import('./admin/pedidos/admin-pedidos').then((m) => m.AdminPedidos),
           },
           {
-            path: 'galeria',
-            loadComponent: () => import('./admin/galeria/galeria').then((m) => m.Galeria),
-          },
-          {
             path: 'manuales',
             loadComponent: () => import('./admin/manuales/admin-manuales').then((m) => m.AdminManuales),
           },
           {
             path: 'chat',
             loadComponent: () => import('./admin/chat/chat').then((m) => m.Chat),
-          },
-          {
-            path: 'cierre-caja',
-            loadComponent: () => import('./admin/cierre-caja/cierre-caja').then((m) => m.CierreCaja),
-          },
-            {
-              path: 'gastos-operativos',
-              loadComponent: () => import('./admin/gastos-operativos/gastos-operativos').then((m) => m.GastosOperativos),
-            },
-            {
-              path: 'gastos',
-              loadComponent: () => import('./admin/gastos/gastos').then((m) => m.Gastos),
-            },
-          {
-            path: 'nomina',
-            loadComponent: () => import('./admin/nomina/nomina').then((m) => m.Nomina),
-          },
-          {
-            path: 'libro-compras',
-            loadComponent: () => import('./admin/libro-compras/libro-compras').then((m) => m.LibroCompras),
           },
           {
             path: 'categorias',
@@ -220,14 +193,6 @@ export const routes: Routes = [
             path: 'redes-sociales',
             loadComponent: () => import('./admin/redes-sociales/admin-redes-sociales').then((m) => m.AdminRedesSociales),
           },
-          {
-            path: 'conversion',
-            loadComponent: () => import('./admin/conversion/conversion').then((m) => m.Conversion),
-          },
-          {
-            path: 'historico-costos',
-            loadComponent: () => import('./admin/historico-costos/historico-costos').then((m) => m.HistoricoCostos),
-          },
 {
              path: 'ofertas',
              loadComponent: () => import('./admin/ofertas/admin-ofertas').then((m) => m.AdminOfertas),
@@ -236,18 +201,10 @@ export const routes: Routes = [
                 path: 'cotizaciones',
                 loadComponent: () => import('./admin/cotizaciones/cotizaciones').then((m) => m.Cotizaciones),
               },
-            {
-             path: 'retenciones',
-             loadComponent: () => import('./admin/retenciones/retenciones').then((m) => m.Retenciones),
-           },
 {
              path: 'repartidor',
              loadComponent: () => import('./admin/repartidor/admin-repartidor').then((m) => m.AdminRepartidorComponent),
            },
-           {
-              path: 'asistencias',
-              loadComponent: () => import('./admin/asistencias/asistencias').then((m) => m.Asistencias),
-            },
               {
                 path: 'clientes',
                 loadComponent: () => import('./admin/clientes/clientes').then((m) => m.Clientes),
@@ -257,12 +214,12 @@ export const routes: Routes = [
                 loadComponent: () => import('./admin/clientes/clientes-detalle').then((m) => m.ClientesDetalle),
               },
                {
-                 path: 'relacion-cuentas',
-                 loadComponent: () => import('./admin/relacion-cuentas/relacion-cuentas').then((m) => m.RelacionCuentas),
+                 path: 'lista-negra',
+                 loadComponent: () => import('./admin/lista-negra/lista-negra').then((m) => m.ListaNegra),
                },
                {
-                 path: 'relacion-libros',
-                 loadComponent: () => import('./admin/relacion-libros/relacion-libros').then((m) => m.RelacionLibros),
+                 path: 'whatsapp',
+                 loadComponent: () => import('./admin/whatsapp/whatsapp').then((m) => m.WhatsApp),
                },
              {
                path: 'sesiones',
@@ -272,10 +229,70 @@ export const routes: Routes = [
               path: 'estadisticas',
               loadComponent: () => import('./admin/estadisticas/estadisticas').then((m) => m.Estadisticas),
             },
-            {
-              path: 'constancias',
-              loadComponent: () => import('./admin/constancias/constancias').then((m) => m.Constancias),
-            },
+          {
+            path: 'contrasenas',
+            loadComponent: () => import('./admin/contrasenas/contrasenas').then((m) => m.AdminContrasenas),
+          },
+          {
+            path: 'creditos-verificaciones',
+            loadComponent: () => import('./admin/creditos-verificaciones/creditos-verificaciones').then((m) => m.CreditosVerificaciones),
+          },
+          {
+            path: 'creditos-verificaciones/:id',
+            loadComponent: () => import('./admin/creditos-verificaciones-detalle/creditos-verificaciones-detalle').then((m) => m.CreditosVerificacionesDetalle),
+          },
+          {
+            path: 'creditos-solicitudes',
+            loadComponent: () => import('./admin/creditos-solicitudes/creditos-solicitudes').then((m) => m.CreditosSolicitudes),
+          },
+          {
+            path: 'creditos-registrar-compra',
+            loadComponent: () => import('./admin/creditos-registrar-compra/creditos-registrar-compra').then((m) => m.CreditosRegistrarCompra),
+          },
+          {
+            path: 'creditos-asignar-compra',
+            loadComponent: () => import('./admin/creditos-asignar-compra/creditos-asignar-compra').then((m) => m.CreditosAsignarCompra),
+          },
+          {
+            path: 'creditos-verificar-pagos',
+            loadComponent: () => import('./admin/creditos-verificar-pagos/creditos-verificar-pagos').then((m) => m.CreditosVerificarPagos),
+          },
+          {
+            path: 'creditos-eliminaciones',
+            loadComponent: () => import('./admin/creditos-eliminaciones/creditos-eliminaciones').then((m) => m.CreditosEliminaciones),
+          },
+          {
+            path: 'creditos-tickets',
+            loadComponent: () => import('./admin/creditos-tickets/creditos-tickets').then((m) => m.CreditosTickets),
+          },
+          {
+            path: 'creditos-tickets/:id',
+            loadComponent: () => import('./admin/creditos-tickets-detalle/creditos-tickets-detalle').then((m) => m.CreditosTicketsDetalle),
+          },
+          {
+            path: 'creditos-restablecimientos',
+            loadComponent: () => import('./admin/creditos-restablecimientos/creditos-restablecimientos').then((m) => m.CreditosRestablecimientos),
+          },
+          {
+            path: 'creditos-reportes',
+            loadComponent: () => import('./admin/creditos-reportes/creditos-reportes').then((m) => m.CreditosReportes),
+          },
+          {
+            path: 'creditos-ubicaciones',
+            loadComponent: () => import('./admin/creditos-ubicaciones/creditos-ubicaciones').then((m) => m.CreditosUbicaciones),
+          },
+          {
+            path: 'creditos-ampliar-credito',
+            loadComponent: () => import('./admin/creditos-ampliar-credito/creditos-ampliar-credito').then((m) => m.CreditosAmpliarCredito),
+          },
+          {
+            path: 'creditos-productos',
+            loadComponent: () => import('./admin/creditos-productos/creditos-productos').then((m) => m.CreditosProductos),
+          },
+          {
+            path: 'creditos-reglas',
+            loadComponent: () => import('./admin/creditos-reglas/creditos-reglas').then((m) => m.CreditosReglas),
+          },
              ],
         },
       {

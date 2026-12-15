@@ -1,5 +1,5 @@
-import { Component, inject, signal, computed, HostListener, OnInit, OnDestroy } from '@angular/core';
-import { Router, RouterLink, NavigationEnd } from '@angular/router';
+import { Component, inject, signal, computed, HostListener, OnInit, OnDestroy, effect } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, NavigationEnd } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AuthService, Direccion } from '../../data-access/auth.service';
 import { ProductsService } from '../../../products/data-access/products.service';
@@ -7,10 +7,12 @@ import { CartStateService } from '../../data-access/cart-state.service';
 import { CurrencyService } from '../../data-access/currency.service';
 import { Product, ProductItemCart } from '../../../shared/interfaces/product.interface';
 import { NoticiasService } from '../../data-access/noticias.service';
+import { Subscription } from 'rxjs';
+import { animate } from 'animejs';
 
 @Component({
   selector: 'app-header',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, RouterLinkActive],
   templateUrl: './header.html',
   styleUrls: ['./header.css', './mobile-header-fixes.css'],
 })
@@ -24,9 +26,12 @@ export class Header implements OnInit, OnDestroy {
   cartPreviewOpen = signal(false);
   addressPopoverOpen = signal(false);
   selectedAddressId = signal<string | null>(null);
+  cartPop = signal(false);
+  private lastCartCount = -1;
 
   unreadCount = computed(() => this.noticiasService.userNotificaciones().filter(n => !n.leido).length);
   isAdminRoute = signal(false);
+  isHomeRoute = signal(false);
 
   userAddresses = computed<Direccion[]>(() => this.authService.user()?.direcciones || []);
   hasAddresses = computed(() => this.userAddresses().length > 0);
@@ -50,24 +55,46 @@ export class Header implements OnInit, OnDestroy {
   notifications = () => this.noticiasService.userNotificaciones();
   hasNotifications = () => this.noticiasService.userNotificaciones().length > 0;
 
-  private notificationsSubscription: any;
+  private notificationsSubscription: Subscription | null = null;
 
   constructor() {
-    this.productsService.getProducts().subscribe((response: any) => {
+    this.productsService.getProducts().subscribe((response) => {
       const products = Array.isArray(response) ? response : (response?.products || []);
       this.allProducts.set(products);
     });
     this.initDarkMode();
     this.loadNotificationCount();
+    effect(() => {
+      const count = this.cartCount();
+      if (this.lastCartCount === -1) { this.lastCartCount = count; return; }
+      if (count !== this.lastCartCount) {
+        const increased = count > this.lastCartCount;
+        this.lastCartCount = count;
+        this.cartPop.set(true);
+        setTimeout(() => this.cartPop.set(false), 320);
+        if (increased && typeof window !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          requestAnimationFrame(() => {
+            const btn = document.querySelector('.cart-btn') as HTMLElement | null;
+            const badge = document.querySelector('.cart-count') as HTMLElement | null;
+            try {
+              if (btn) animate(btn, { scale: [1, 1.14, 1], duration: 320, ease: 'out(2)' });
+              if (badge) animate(badge, { scale: [1, 1.5, 1], duration: 360, ease: 'out(3)' });
+            } catch {}
+          });
+        }
+      }
+    });
   }
 
   ngOnInit() {
+    this.isHomeRoute.set(this.router.url.split('?')[0] === '/');
     if (this.authService.isLoggedIn()) {
       this.loadUserNotifications();
     }
     this.router.events.subscribe(event => {
       if (event instanceof NavigationEnd) {
         this.isAdminRoute.set(event.urlAfterRedirects.startsWith('/admin') || event.urlAfterRedirects.startsWith('/repartidor'));
+        this.isHomeRoute.set(event.urlAfterRedirects.split('?')[0] === '/');
       }
     });
   }
@@ -163,13 +190,13 @@ export class Header implements OnInit, OnDestroy {
 
   mobileMenuOpen = signal(false);
   userDropdownOpen = signal(false);
-  private dropdownTimer: any = null;
-  private cartPreviewTimer: any = null;
-  private searchTimer: any = null;
+  private dropdownTimer: ReturnType<typeof setTimeout> | null = null;
+  private cartPreviewTimer: ReturnType<typeof setTimeout> | null = null;
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
   notificationsOpen = signal(false);
-  notificationsTimer: any = null;
+  notificationsTimer: ReturnType<typeof setTimeout> | null = null;
   quickAccessOpen = signal(false);
-  private quickAccessTimer: any = null;
+  private quickAccessTimer: ReturnType<typeof setTimeout> | null = null;
 
    onSearchEnter() {
      if (this.searchTimer) {
@@ -349,7 +376,7 @@ onSearchInput() {
     if (query || this.selectedCategory()) {
       if (query) this.addToSearchHistory(query);
 
-      const queryParams: any = {};
+      const queryParams: { search?: string; category?: string } = {};
       if (query) queryParams.search = query;
       if (this.selectedCategory()) queryParams.category = this.selectedCategory();
 
@@ -377,18 +404,31 @@ onSearchInput() {
     this.mobileMenuOpen.set(false);
   }
 
+  toggleNotifications(event: Event) {
+    event.stopPropagation();
+    const next = !this.notificationsOpen();
+    this.closeUserDropdown();
+    this.addressPopoverOpen.set(false);
+    this.notificationsOpen.set(next);
+  }
+
   onNotificationsEnter() {
-    if (this.notificationsTimer) {
-      clearTimeout(this.notificationsTimer);
-      this.notificationsTimer = null;
-    }
+    if (this.notificationsTimer) { clearTimeout(this.notificationsTimer); this.notificationsTimer = null; }
     this.notificationsOpen.set(true);
   }
 
   onNotificationsLeave() {
-    this.notificationsTimer = setTimeout(() => {
-      this.notificationsOpen.set(false);
-    }, 500);
+    this.notificationsTimer = setTimeout(() => { this.notificationsOpen.set(false); }, 500);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey() {
+    this.notificationsOpen.set(false);
+    this.userDropdownOpen.set(false);
+    this.addressPopoverOpen.set(false);
+    this.cartPreviewOpen.set(false);
+    this.showDropdown.set(false);
+    this.mobileMenuOpen.set(false);
   }
 
   onQuickAccessEnter() {
@@ -429,7 +469,6 @@ onSearchInput() {
     const notificacion = this.noticiasService.userNotificaciones().find(n => n.noticiaId === id);
     if (notificacion) {
       this.noticiasService.markNotificationAsRead(notificacion.id).subscribe({
-        next: () => {},
         error: (err: Error) => {
           console.error('Error marking notification as read:', err);
         }

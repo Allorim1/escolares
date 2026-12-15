@@ -6,15 +6,15 @@
   </div>
 } @else {
   @if (mostrarModal) {
-    <div class="maintenance-overlay" (click)="dismissModal()">
-      <div class="maintenance-container" (click)="$event.stopPropagation()">
+    <div class="maintenance-overlay" (click)="($event.target === $event.currentTarget) && (dismissModal())" tabindex="0" (keydown.enter)="dismissModal()" (keydown.space)="dismissModal(); $event.preventDefault()">
+      <div class="maintenance-container">
         <img src="/mantenimiento.jpg" alt="Página en mantenimiento" class="maintenance-image">
         <button class="continue-btn" (click)="dismissModal()">Continuar</button>
       </div>
     </div>
   }
 
-<div class="flex flex-col min-h-screen">
+<div class="app-shell flex flex-col min-h-screen" [class.has-mobile-nav]="!isAdminRoute">
     <app-header />
     <app-notifications />
     <app-notification-modal />
@@ -22,5 +22,21 @@
       <router-outlet />
     </main>
     <app-footer />
+    @if (!isAdminRoute) {
+      <nav class="mobile-bottom-nav" aria-label="Navegación rápida">
+        <a routerLink="/" [attr.aria-current]="isHomeRoute ? 'page' : null">
+          <span aria-hidden="true">⌂</span>
+          Inicio
+        </a>
+        <a routerLink="/products">
+          <span aria-hidden="true">▦</span>
+          Catálogo
+        </a>
+        <a routerLink="/cart">
+          <span aria-hidden="true">🛒</span>
+          Carrito
+        </a>
+      </nav>
+    }
   </div>
 }

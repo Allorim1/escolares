@@ -3,7 +3,8 @@
   <div class="header">
     <h2>Gestión de Productos</h2>
     <div class="header-actions">
-      <button class="add-btn" (click)="showAddForm()">+ Agregar Producto</button>
+      <button type="button" class="btn-secondary ui-btn ui-btn-secondary" (click)="syncSellhubProducts()">Sincronizar Sellhub</button>
+      <button type="button" class="add-btn ui-btn ui-btn-primary" (click)="showAddForm()">+ Agregar producto</button>
     </div>
   </div>
 
@@ -39,16 +40,17 @@
       @for (product of paginatedProducts; track product.id) {
         <div class="product-card">
           <div class="product-image">
-            <img [src]="product.image" [alt]="product.title" />
+            <img [src]="product.imageThumb || product.imageMedium || product.image" [alt]="product.title" loading="lazy" decoding="async" />
           </div>
           <div class="product-info">
             <h3>{{ product.title }}</h3>
             <p class="product-price">${{ product.price | number:'1.2-2' }}</p>
             <p class="product-category">{{ product.category }}</p>
+            <p class="product-category">Stock: {{ product.unidades ?? product.stock ?? 0 }} · {{ product.source === 'sellhub' ? 'Sellhub' : 'Local' }}{{ product.productGroupId ? ' · Variante' : '' }}</p>
           </div>
           <div class="product-actions">
-            <button class="btn-edit" (click)="showEditForm(product)">✏️ Editar</button>
-            <button class="btn-delete" (click)="deleteProduct(product.id)">🗑️ Eliminar</button>
+            <button type="button" class="btn-edit" (click)="showEditForm(product)">Editar</button>
+            <button type="button" class="btn-delete" (click)="deleteProduct(product.id)">Eliminar</button>
           </div>
         </div>
       }
@@ -89,18 +91,18 @@
 
   <!-- Product Form Modal -->
   @if (showModal()) {
-    <div class="modal-overlay" (click)="cancelEdit()">
-      <div class="modal-content modal-product-form" (click)="$event.stopPropagation()">
+    <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && (cancelEdit())" tabindex="0" (keydown.enter)="cancelEdit()" (keydown.space)="cancelEdit(); $event.preventDefault()">
+      <div class="modal-content modal-product-form">
         <div class="modal-header">
           <h3>{{ editingProduct() ? 'Editar Producto' : 'Agregar Nuevo Producto' }}</h3>
-          <button class="close-btn" (click)="cancelEdit()">&times;</button>
+          <button type="button" class="close-btn" (click)="cancelEdit()" aria-label="Cerrar">&times;</button>
         </div>
         <div class="modal-body">
           <div class="modal-body-split">
             <div class="form-section">
               <form (ngSubmit)="saveProduct()">
                 <div class="form-group">
-                  <label>Imagen Principal</label>
+                  <span class="static-field-label">Imagen Principal</span>
                   <div class="image-upload-section">
                     <div
                       class="drop-zone"
@@ -138,7 +140,7 @@
                        name="image"
                        (ngModelChange)="updateFormField('image', $event)"
                        placeholder="https://..."
-                       enterFocusNext
+                       appEnterFocusNext
                      />
                     </div>
                     @if (uploadingImage()) {
@@ -151,7 +153,7 @@
                     <!-- Imágenes Adicionales -->
                     <div class="additional-images-section">
                       <div class="additional-images-header">
-                        <label>Imágenes Adicionales</label>
+                        <span class="static-field-label">Imágenes Adicionales</span>
                         <span class="images-limit-text">{{ formData().images.length }}/{{ getMaxAdditionalImages() }}</span>
                       </div>
                       <input
@@ -167,7 +169,7 @@
                       @if (formData().images.length > 0) {
                         <div class="additional-images-grid">
                           @for (img of formData().images; track img; let i = $index) {
-                            <div class="additional-image-item" (click)="setMainImage(img)">
+                            <div class="additional-image-item" (click)="setMainImage(img)" tabindex="0" (keydown.enter)="setMainImage(img)" (keydown.space)="setMainImage(img); $event.preventDefault()">
                               <img [src]="img" alt="Imagen adicional" />
                               <button type="button" class="remove-img-btn" (click)="removeAdditionalImage(i); $event.stopPropagation()">&times;</button>
                             </div>
@@ -188,48 +190,95 @@
 
                 <div class="form-row">
                   <div class="form-group">
-                    <label>Nombre</label>
-<input
-                      type="text"
-                      [ngModel]="formData().title"
-                      name="title"
-                      (ngModelChange)="updateFormField('title', $event)"
-                      required
-                      enterFocusNext
-                    />
+                    <label for="lint-associated-field-1">Nombre</label>
+                    <input type="text" [ngModel]="formData().title" name="title" (ngModelChange)="updateFormField('title', $event)" required appEnterFocusNext id="lint-associated-field-1"/>
                   </div>
                   <div class="form-group">
-                    <label>Precio (IVA incluido)</label>
-                    <input
-                      type="number"
-                      [ngModel]="formData().price"
-                      name="price"
-                      (ngModelChange)="updateFormField('price', $event)"
-                      step="0.01"
-                      required
-                      enterFocusNext
-                    />
+                    <label for="lint-associated-field-2">Precio (IVA incluido)</label>
+                    <input type="number" [ngModel]="formData().price" name="price" (ngModelChange)="updateFormField('price', $event)" step="0.01" [disabled]="isSellhubProduct()" required appEnterFocusNext id="lint-associated-field-2"/>
+                    @if (isSellhubProduct()) { <small>Precio controlado por Sellhub.</small> }
                     @if (formData().iva && formData().price > 0) {
                       <div class="iva-preview">
-                        <span>Base: </span>
-                        <strong>{{ calculateIvaIncluded().base | number:'1.2-2' }}</strong>
-                        <span> | IVA ({{ formData().ivaPercentage }}%): </span>
-                        <strong>{{ calculateIvaIncluded().iva | number:'1.2-2' }}</strong>
+                        <span>Base: </span><strong>{{ calculateIvaIncluded().base | number:'1.2-2' }}</strong>
+                        <span> | IVA ({{ formData().ivaPercentage }}%): </span><strong>{{ calculateIvaIncluded().iva | number:'1.2-2' }}</strong>
                       </div>
                     }
                   </div>
                 </div>
 
+                <div class="form-row">
+                  <div class="form-group">
+                    <label>Stock / Unidades</label>
+                    <input type="number" [ngModel]="formData().unidades" name="unidades" (ngModelChange)="updateFormField('unidades', $event)" [disabled]="isSellhubProduct()" min="0" step="1" />
+                    @if (isSellhubProduct()) { <small>Stock controlado por Sellhub.</small> }
+                  </div>
+                  <div class="form-group">
+                    <label>Visible en catálogo</label>
+                    <select [ngModel]="formData().visible" name="visible" (ngModelChange)="updateFormField('visible', $event === 'true' || $event === true)">
+                      <option [ngValue]="true">Visible</option>
+                      <option [ngValue]="false">Oculto</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Origen</label>
+                    <input type="text" [value]="formData().source === 'sellhub' ? 'Sellhub' : 'Local'" disabled />
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group">
+                    <label>Grupo variante (productGroupId)</label>
+                    <input type="text" [ngModel]="formData().productGroupId" name="productGroupId" (ngModelChange)="updateFormField('productGroupId', $event)" placeholder="vacío = sin grupo" />
+                  </div>
+                  <div class="form-group">
+                    <label>Etiqueta variante</label>
+                    <input type="text" [ngModel]="formData().variantLabel" name="variantLabel" (ngModelChange)="updateFormField('variantLabel', $event)" placeholder="Ej: Rojo / 256GB" />
+                  </div>
+                  <div class="form-group">
+                    <label>Tipo variante</label>
+                    <select [ngModel]="formData().variantKind" name="variantKind" (ngModelChange)="updateFormField('variantKind', $event)">
+                      <option value="modelo">Modelo</option><option value="color">Color</option><option value="presentacion">Presentación</option><option value="otro">Otro</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label>Orden variante</label>
+                    <input type="number" [ngModel]="formData().variantSort" name="variantSort" (ngModelChange)="updateFormField('variantSort', $event)" />
+                  </div>
+                  <div class="form-group">
+                    <label>Variante predeterminada</label>
+                    <select [ngModel]="formData().isGroupDefault" name="isGroupDefault" (ngModelChange)="updateFormField('isGroupDefault', $event === 'true' || $event === true)">
+                      <option [ngValue]="false">No</option><option [ngValue]="true">Sí</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label>Agrupar como variante de</label>
+                    <select [ngModel]="variantTargetId()" (ngModelChange)="variantTargetId.set($event)">
+                      <option value="">Selecciona producto...</option>
+                      @for (p of products(); track p.id) {
+                        @if (p.id !== editingProduct()?.id) {
+                          <option [value]="p.id">{{ p.title }} ({{ p.source === 'sellhub' ? 'Sellhub' : 'Local' }})</option>
+                        }
+                      }
+                    </select>
+                    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem">
+                      <button type="button" class="btn-primary ui-btn" (click)="linkVariantToProduct(variantTargetId())" [disabled]="!variantTargetId()">Agrupar</button>
+                      <button type="button" class="btn-secondary ui-btn ui-btn-secondary" (click)="unlinkVariant()" [disabled]="!formData().productGroupId">Separar del grupo</button>
+                    </div>
+                  </div>
+                </div>
+
                 <div class="form-group">
-                  <label>Código (Código de Barras)</label>
+                  <label for="lint-associated-field-3">Código (Código de Barras)</label>
                   <input
                     type="text"
                     [ngModel]="formData().codigo"
                     name="codigo"
                     (ngModelChange)="updateFormField('codigo', $event)"
                     placeholder="Ej: 7790001234567"
-                    enterFocusNext
-                  />
+                    appEnterFocusNext
+                   id="lint-associated-field-3"/>
                 </div>
 
                 <div class="form-row">
@@ -261,7 +310,7 @@
                           step="0.1"
                           class="iva-input"
                           placeholder="16"
-                          enterFocusNext
+                          appEnterFocusNext
                         />
                         <span class="iva-info">IVA %</span>
                       </div>
@@ -285,7 +334,7 @@
                     @if (formData().enOferta) {
                       <div class="oferta-inputs">
                         <div class="oferta-field">
-                          <label>Descuento %</label>
+                          <label for="lint-associated-field-4">Descuento %</label>
 <input
                           type="number"
                           [ngModel]="formData().ofertaPorcentaje"
@@ -295,12 +344,12 @@
                           step="0.1"
                           placeholder="0"
                           [disabled]="ofertaFieldModifiedByUser() === 'precio'"
-                          enterFocusNext
-                        />
+                          appEnterFocusNext
+                         id="lint-associated-field-4"/>
                           <span class="oferta-suffix">%</span>
                         </div>
                         <div class="oferta-field">
-                          <label>Precio Oferta</label>
+                          <label for="lint-associated-field-5">Precio Oferta</label>
 <input
                           type="number"
                           [ngModel]="formData().ofertaPrecio"
@@ -310,8 +359,8 @@
                           [max]="formData().price"
                           placeholder="0.00"
                           [disabled]="ofertaFieldModifiedByUser() === 'porcentaje'"
-                          enterFocusNext
-                        />
+                          appEnterFocusNext
+                         id="lint-associated-field-5"/>
                         </div>
                         @if (formData().price > 0 && formData().ofertaPrecio > 0) {
                           <div class="oferta-preview">
@@ -326,52 +375,52 @@
                 </div>
 
                 <div class="form-group">
-                  <label>Estado</label>
+                  <label for="lint-associated-field-6">Estado</label>
 <select
                       [ngModel]="formData().estado"
                       name="estado"
                       (ngModelChange)="updateFormField('estado', $event)"
-                      enterFocusNext
-                    >
+                      appEnterFocusNext
+                     id="lint-associated-field-6">
                     <option value="disponible">Disponible</option>
                     <option value="agotado">Temporalmente agotado</option>
                   </select>
                 </div>
 
                 <div class="form-group">
-                  <label>Descripción</label>
+                  <label for="lint-associated-field-7">Descripción</label>
 <textarea
                       [ngModel]="formData().description"
                       name="description"
                       (ngModelChange)="updateFormField('description', $event)"
                       rows="3"
                       required
-                      enterFocusNext
-                    ></textarea>
+                      appEnterFocusNext
+                     id="lint-associated-field-7"></textarea>
                 </div>
 
                 <div class="form-row">
                   <div class="form-group">
-                    <label>Categoría</label>
+                    <label for="lint-associated-field-8">Categoría</label>
 <select
                       [ngModel]="formData().category"
                       name="category"
                       (ngModelChange)="updateFormField('category', $event)"
-                      enterFocusNext
-                    >
+                      appEnterFocusNext
+                     id="lint-associated-field-8">
                       @for (cat of categorias; track cat.id) {
                         <option [value]="cat.nombre">{{ cat.nombre }}</option>
                       }
                     </select>
                   </div>
                   <div class="form-group">
-                    <label>Marca (opcional)</label>
+                    <label for="lint-associated-field-9">Marca (opcional)</label>
 <select
                       [ngModel]="formData().marca"
                       name="marca"
                       (ngModelChange)="updateFormField('marca', $event)"
-                      enterFocusNext
-                    >
+                      appEnterFocusNext
+                     id="lint-associated-field-9">
                       <option value="">Sin marca</option>
                       @for (marca of marcas; track marca.id) {
                         <option [value]="marca.name">{{ marca.name }}</option>
@@ -379,13 +428,13 @@
                     </select>
                   </div>
                   <div class="form-group">
-                    <label>Línea (opcional)</label>
+                    <label for="lint-associated-field-10">Línea (opcional)</label>
 <select
                       [ngModel]="formData().lineaId"
                       name="lineaId"
                       (ngModelChange)="updateFormField('lineaId', $event)"
-                      enterFocusNext
-                    >
+                      appEnterFocusNext
+                     id="lint-associated-field-10">
                       <option value="">Sin línea</option>
                       @for (linea of lineas; track linea.id) {
                         <option [value]="linea.id">{{ linea.name }}</option>
@@ -396,10 +445,10 @@
 
                 @if (isRoot()) {
                   <div class="form-group rating-group">
-                    <label>Calificación (solo root)</label>
+                    <label for="lint-associated-field-11">Calificación (solo root)</label>
                     <div class="rating-inputs">
                       <div class="rating-field">
-                        <label>Puntaje</label>
+                        <label for="lint-associated-field-12">Puntaje</label>
 <input
                           type="number"
                           [ngModel]="formData().ratingRate"
@@ -408,12 +457,12 @@
                           max="5"
                           step="0.1"
                           placeholder="0-5"
-                          enterFocusNext
-                        />
+                          appEnterFocusNext
+                         id="lint-associated-field-11" id="lint-associated-field-12"/>
                         <span class="rating-suffix">/ 5</span>
                       </div>
                       <div class="rating-field">
-                        <label>Cantidad</label>
+                        <label for="lint-associated-field-13">Cantidad</label>
 <input
                           type="number"
                           [ngModel]="formData().ratingCount"
@@ -421,8 +470,8 @@
                           min="0"
                           step="1"
                           placeholder="0"
-                          enterFocusNext
-                        />
+                          appEnterFocusNext
+                         id="lint-associated-field-13"/>
                         <span class="rating-suffix">reseñas</span>
                       </div>
                     </div>
@@ -489,22 +538,22 @@
 
   <!-- Category Modal -->
   @if (showCategoryModal()) {
-    <div class="modal-overlay" (click)="closeCategoryModal()">
-      <div class="modal-content" (click)="$event.stopPropagation()">
+    <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && (closeCategoryModal())" tabindex="0" (keydown.enter)="closeCategoryModal()" (keydown.space)="closeCategoryModal(); $event.preventDefault()">
+      <div class="modal-content">
         <div class="modal-header">
           <h3>Gestionar Categorías</h3>
-          <button class="close-btn" (click)="closeCategoryModal()">&times;</button>
+          <button type="button" class="close-btn" (click)="closeCategoryModal()" aria-label="Cerrar">&times;</button>
         </div>
         <div class="modal-body">
           <div class="add-category-form">
-            <input type="text" [(ngModel)]="newCategoryName" placeholder="Nueva categoría" class="form-input" enterFocusNext />
+            <input type="text" [(ngModel)]="newCategoryName" placeholder="Nueva categoría" class="form-input" appEnterFocusNext />
             <button class="btn-primary" (click)="addCategory()">Agregar</button>
           </div>
           <div class="categories-list">
             @for (cat of categorias; track cat.id) {
               <div class="category-item">
                 <span>{{ cat.nombre }}</span>
-                <button class="btn-delete" (click)="deleteCategory(cat)">&times;</button>
+                <button type="button" class="btn-delete ui-btn-icon" (click)="deleteCategory(cat)" aria-label="Eliminar categoría">&times;</button>
               </div>
             }
           </div>

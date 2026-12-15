@@ -1,0 +1,38 @@
+<div class="td-container">
+  <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" (click)="volver()">&larr; Volver</button>
+
+  @if (loading()) {
+    <app-skeleton height="120px"></app-skeleton>
+  } @else if (ticket(); as t) {
+    <div class="td-header">
+      <div>
+        <h1>{{ t.asunto }}</h1>
+        <span class="muted">{{ t.usuarioNombre }} · {{ t.usuarioTelefono }}</span>
+      </div>
+      <div class="td-acciones">
+        <app-status-badge [label]="etiqueta(t.estado).texto" [tone]="etiqueta(t.estado).tone"></app-status-badge>
+        @if (t.estado !== 'cerrado') {
+          <button type="button" class="ui-btn ui-btn-danger ui-btn-sm" (click)="cerrar()">Cerrar ticket</button>
+        }
+      </div>
+    </div>
+
+    <div class="hilo">
+      @for (m of t.mensajes; track $index) {
+        <div class="burbuja" [class.staff]="m.autor === 'staff'">
+          <div class="texto">{{ m.texto }}</div>
+          <div class="fecha">{{ m.autor === 'staff' ? (m.autorNombre || 'Staff') : t.usuarioNombre }} · {{ m.createdAt | date:'dd/MM/yyyy HH:mm' }}</div>
+        </div>
+      }
+    </div>
+
+    <div class="responder">
+      <textarea class="ui-input" [(ngModel)]="mensaje" placeholder="Responder al cliente..." rows="3" aria-label="Responder al cliente"></textarea>
+      <button type="button" class="ui-btn ui-btn-primary" [disabled]="!mensaje.trim() || enviando()" (click)="enviar()">
+        {{ enviando() ? 'Enviando...' : 'Enviar respuesta' }}
+      </button>
+    </div>
+  } @else {
+    <app-empty-state title="Ticket no encontrado" description="No se pudo cargar el ticket solicitado."></app-empty-state>
+  }
+</div>

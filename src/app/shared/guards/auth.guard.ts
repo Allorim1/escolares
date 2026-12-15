@@ -1,4 +1,4 @@
-import { inject } from '@angular/core';
+﻿import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from '../data-access/auth.service';
 
@@ -35,26 +35,28 @@ export const authGuard: CanActivateFn = () => {
   const router = inject(Router);
 
   const user = authService.user();
-  
+
   if (!user) {
     router.navigate(['/login']);
     return false;
   }
-  
+
   // Repartidores van a su panel específico
   if (user.rol === 'repartidor') {
     router.navigate(['/repartidor']);
     return false;
   }
-  
+
   const accessToken = localStorage.getItem('accessToken');
   const refreshToken = localStorage.getItem('refreshToken');
-  
+
+  // El login web usa cookies httpOnly: no persiste tokens en localStorage.
+  // Si hay usuario en sesión pero no hay tokens locales, se permite el acceso
+  // y el servidor valida la cookie en las llamadas API.
   if (!accessToken && !refreshToken) {
-    router.navigate(['/login']);
-    return false;
+    return true;
   }
-  
+
   // With HTTP-only cookies, tokens may be on server but not in localStorage
   // So we allow access if user exists and has valid token OR if user exists (cookies exist)
   if (!accessToken && refreshToken && !isValidJWTToken(refreshToken)) {
@@ -64,7 +66,7 @@ export const authGuard: CanActivateFn = () => {
     router.navigate(['/login']);
     return false;
   }
-  
+
   if (!accessToken && !isValidJWTToken(refreshToken)) {
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
@@ -72,13 +74,13 @@ export const authGuard: CanActivateFn = () => {
     router.navigate(['/login']);
     return false;
   }
-  
+
   if (!accessToken || !isValidJWTToken(accessToken)) {
     // No access token - could be HTTP-only cookie, allow passage
     // Server will validate cookie on API calls
     return true;
   }
-  
+
   if (isTokenExpired(accessToken) && !refreshToken) {
     // Token expired but no refresh - could be cookies, allow
     return true;

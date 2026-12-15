@@ -101,148 +101,162 @@
           </div>
         }
 
-        <div class="detail-summary-strip">
-          <div class="summary-item">
-            <span>Productos</span>
-            <strong>{{ order.items.length }}</strong>
-          </div>
-          <div class="summary-item">
-            <span>Total pagado</span>
-            <strong>{{ order.total | currency }}</strong>
-          </div>
-          <div class="summary-item">
-            <span>Entrega</span>
-            <strong>{{ order.deliveryType === 'programado' ? 'Programada' : 'Express' }}</strong>
-          </div>
-        </div>
+        <div class="detail-layout">
+          <div class="detail-main">
+            <div class="detail-section">
+              <div class="section-title">
+                <span class="section-icon">🧾</span>
+                <h4>Productos</h4>
+              </div>
+              <div class="detail-items">
+                @for (item of order.items; track item.productId) {
+                  <div class="detail-item">
+                    <img [src]="item.image" [alt]="item.title" class="item-image" />
+                    <div class="item-info">
+                      <div class="item-title">{{ item.title }}</div>
+                      <div class="item-qty">Cantidad: {{ item.quantity }}</div>
+                      <div class="item-price">{{ item.price | currency }} c/u</div>
+                    </div>
+                    <div class="item-total">{{ item.price * item.quantity | currency }}</div>
+                  </div>
+                }
+              </div>
+              <div class="detail-total">
+                <span>Total:</span>
+                <span>{{ order.total | currency }}</span>
+              </div>
+            </div>
 
-        <div class="detail-section">
-          <div class="section-title">
-            <span class="section-icon">🧾</span>
-            <h4>Productos</h4>
-          </div>
-          <div class="detail-items">
-            @for (item of order.items; track item.productId) {
-              <div class="detail-item">
-                <img [src]="item.image" [alt]="item.title" class="item-image" />
-                <div class="item-info">
-                  <div class="item-title">{{ item.title }}</div>
-                  <div class="item-qty">Cantidad: {{ item.quantity }}</div>
-                  <div class="item-price">{{ item.price | currency }} c/u</div>
+            <div class="detail-section">
+              <div class="section-title">
+                <span class="section-icon">📍</span>
+                <h4>Datos de envío</h4>
+              </div>
+              <div class="info-grid">
+                <div class="info-item">
+                  <span>Nombre</span>
+                  <strong>{{ order.nombre }}</strong>
                 </div>
-                <div class="item-total">{{ item.price * item.quantity | currency }}</div>
-              </div>
-            }
-          </div>
-          <div class="detail-total">
-            <span>Total:</span>
-            <span>{{ order.total | currency }}</span>
-          </div>
-        </div>
-
-        <div class="detail-section">
-          <div class="section-title">
-            <span class="section-icon">📍</span>
-            <h4>Datos de envío</h4>
-          </div>
-          <div class="info-grid">
-            <div class="info-item">
-              <span>Nombre</span>
-              <strong>{{ order.nombre }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Cédula</span>
-              <strong>{{ order.cedula }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Teléfono</span>
-              <strong>{{ order.telefono }}</strong>
-            </div>
-            <div class="info-item info-item-wide">
-              <span>Dirección</span>
-              <strong>{{ order.direccion }}</strong>
-            </div>
-          </div>
-
-          @if (order.deliveryPersonName || canViewDeliveryLocation(order)) {
-            <div class="delivery-card">
-              <div class="delivery-avatar">{{ (order.deliveryPersonName || 'R').charAt(0) }}</div>
-              <div class="delivery-info">
-                <span>Repartidor asignado</span>
-                <strong>{{ order.deliveryPersonName || 'Por asignar' }}</strong>
-                @if (order.repartidorUbicacion?.timestamp) {
-                  <small>Última señal: {{ order.repartidorUbicacion!.timestamp | date:'HH:mm:ss' }}</small>
-                }
-              </div>
-              <div class="delivery-actions">
-                @if (order.deliveryPersonId) {
-                  <button type="button" class="btn-view-delivery" (click)="openDeliveryPersonModal(order.deliveryPersonId!)">📋 Ficha</button>
-                }
-                @if (canViewDeliveryLocation(order)) {
-                  <button type="button" class="btn-location" (click)="openLocationModal()">📍 Ver ubicación</button>
-                }
-              </div>
-            </div>
-          }
-        </div>
-
-        <div class="detail-section">
-          <div class="section-title">
-            <span class="section-icon">💳</span>
-            <h4>Información de pago</h4>
-          </div>
-          <div class="info-grid">
-            <div class="info-item">
-              <span>Método</span>
-              <strong>{{ order.metodoPago }}</strong>
-            </div>
-            @if (order.referencia) {
-              <div class="info-item">
-                <span>Referencia</span>
-                <strong>{{ order.referencia }}</strong>
-              </div>
-            }
-            @if (order.bancoEmisor) {
-              <div class="info-item">
-                <span>Banco emisor</span>
-                <strong>{{ order.bancoEmisor }}</strong>
-              </div>
-            }
-            @if (order.cedulaTitular) {
-              <div class="info-item">
-                <span>Cédula del titular</span>
-                <strong>{{ order.cedulaTitular }}</strong>
-              </div>
-            }
-          </div>
-        </div>
-
-        <div class="detail-section">
-          <div class="section-title">
-            <span class="section-icon">🕒</span>
-            <h4>Historial</h4>
-          </div>
-          <div class="historial-list">
-            @for (h of order.historial; track h.status) {
-              <div class="historial-item">
-                <div class="historial-icon">{{ getStatusIcon(h.status) }}</div>
-                <div class="historial-info">
-                  <div class="historial-status">{{ getStatusLabel(h.status) }}</div>
-                  @if (h.observaciones) {
-                    <div class="historial-obs">{{ h.observaciones }}</div>
-                  }
-                  <div class="historial-date">{{ h.fecha | date:'dd/MM/yyyy HH:mm' }}</div>
+                <div class="info-item">
+                  <span>Cédula</span>
+                  <strong>{{ order.cedula }}</strong>
+                </div>
+                <div class="info-item">
+                  <span>Teléfono</span>
+                  <strong>{{ order.telefono }}</strong>
+                </div>
+                <div class="info-item info-item-wide">
+                  <span>Dirección</span>
+                  <strong>{{ order.direccion }}</strong>
                 </div>
               </div>
-            }
-          </div>
-        </div>
+            </div>
 
-        <div class="detail-actions">
-          <button type="button" class="btn-mensajes" (click)="openMessagesModal()">💬 Mensajes del pedido</button>
-          @if (canCancel(order)) {
-            <button type="button" class="btn-danger" (click)="cancelMyOrder()">Cancelar pedido</button>
-          }
+            <div class="detail-section">
+              <div class="section-title">
+                <span class="section-icon">💳</span>
+                <h4>Información de pago</h4>
+              </div>
+              <div class="info-grid">
+                <div class="info-item">
+                  <span>Método</span>
+                  <strong>{{ order.metodoPago }}</strong>
+                </div>
+                @if (order.referencia) {
+                  <div class="info-item">
+                    <span>Referencia</span>
+                    <strong>{{ order.referencia }}</strong>
+                  </div>
+                }
+                @if (order.bancoEmisor) {
+                  <div class="info-item">
+                    <span>Banco emisor</span>
+                    <strong>{{ order.bancoEmisor }}</strong>
+                  </div>
+                }
+                @if (order.cedulaTitular) {
+                  <div class="info-item">
+                    <span>Cédula del titular</span>
+                    <strong>{{ order.cedulaTitular }}</strong>
+                  </div>
+                }
+              </div>
+            </div>
+
+            <div class="detail-section">
+              <div class="section-title">
+                <span class="section-icon">🕒</span>
+                <h4>Historial</h4>
+              </div>
+              <div class="historial-list">
+                @for (h of order.historial; track h.status) {
+                  <div class="historial-item">
+                    <div class="historial-icon">{{ getStatusIcon(h.status) }}</div>
+                    <div class="historial-info">
+                      <div class="historial-status">{{ getStatusLabel(h.status) }}</div>
+                      @if (h.observaciones) {
+                        <div class="historial-obs">{{ h.observaciones }}</div>
+                      }
+                      <div class="historial-date">{{ h.fecha | date:'dd/MM/yyyy HH:mm' }}</div>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+
+          <aside class="detail-aside">
+            <div class="detail-summary-strip">
+              <div class="summary-item">
+                <span>Productos</span>
+                <strong>{{ order.items.length }}</strong>
+              </div>
+              <div class="summary-item">
+                <span>Total pagado</span>
+                <strong>{{ order.total | currency }}</strong>
+              </div>
+              <div class="summary-item">
+                <span>Entrega</span>
+                <strong>{{ order.deliveryType === 'programado' ? 'Programada' : 'Express' }}</strong>
+              </div>
+            </div>
+
+            <div class="detail-section aside-section">
+              <div class="section-title">
+                <span class="section-icon">🚴</span>
+                <h4>Repartidor</h4>
+              </div>
+              @if (order.deliveryPersonName || canViewDeliveryLocation(order)) {
+                <div class="delivery-card">
+                  <div class="delivery-avatar">{{ (order.deliveryPersonName || 'R').charAt(0) }}</div>
+                  <div class="delivery-info">
+                    <span>Asignado</span>
+                    <strong>{{ order.deliveryPersonName || 'Por asignar' }}</strong>
+                    @if (order.repartidorUbicacion?.timestamp) {
+                      <small>Última señal: {{ order.repartidorUbicacion!.timestamp | date:'HH:mm:ss' }}</small>
+                    }
+                  </div>
+                  <div class="delivery-actions">
+                    @if (order.deliveryPersonId) {
+                      <button type="button" class="btn-view-delivery" (click)="openDeliveryPersonModal(order.deliveryPersonId!)">📋 Ficha</button>
+                    }
+                    @if (canViewDeliveryLocation(order)) {
+                      <button type="button" class="btn-location" (click)="openLocationModal()">📍 Ver ubicación</button>
+                    }
+                  </div>
+                </div>
+              } @else {
+                <p class="aside-empty">Todavía no hay un repartidor asignado.</p>
+              }
+            </div>
+
+            <div class="detail-actions">
+              <button type="button" class="btn-mensajes" (click)="openMessagesModal()">💬 Mensajes del pedido</button>
+              @if (canCancel(order)) {
+                <button type="button" class="btn-danger" (click)="cancelMyOrder()">Cancelar pedido</button>
+              }
+            </div>
+          </aside>
         </div>
       </div>
     </div>
@@ -272,45 +286,54 @@
           </div>
         } @else if (deliveryLocation(); as tracking) {
           @if (tracking.location; as location) {
-            <div class="location-meta">
-              <div class="live-badge">
-                <span class="live-dot"></span>
-                En vivo · Actualizado {{ location.timestamp | date:'dd/MM/yyyy HH:mm:ss' }}
+            <div class="location-layout">
+              <div class="location-main">
+                <div class="location-meta">
+                  <div class="live-badge">
+                    <span class="live-dot"></span>
+                    En vivo · Actualizado {{ location.timestamp | date:'dd/MM/yyyy HH:mm:ss' }}
+                  </div>
+                  @if (tracking.deliveryPersonName) {
+                    <span class="driver-name">🚴 {{ tracking.deliveryPersonName }}</span>
+                  }
+                </div>
+
+                <div class="map-frame">
+                  @if (locationMapUrl(); as mapUrl) {
+                    <iframe [src]="mapUrl" title="Mapa de la ubicación del repartidor" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+                  }
+                </div>
               </div>
-              @if (tracking.deliveryPersonName) {
-                <span class="driver-name">🚴 {{ tracking.deliveryPersonName }}</span>
-              }
-            </div>
 
-            <div class="map-frame">
-              @if (locationMapUrl(); as mapUrl) {
-                <iframe [src]="mapUrl" title="Mapa de la ubicación del repartidor" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-              }
-            </div>
+              <div class="location-side">
+                <div class="location-panel">
+                  <p class="section-eyebrow">Coordenadas</p>
+                  <div class="location-coords">
+                    <div>
+                      <span>Latitud</span>
+                      <strong>{{ location.lat | number:'1.5-5' }}</strong>
+                    </div>
+                    <div>
+                      <span>Longitud</span>
+                      <strong>{{ location.lng | number:'1.5-5' }}</strong>
+                    </div>
+                  </div>
+                </div>
 
-            <div class="location-coords">
-              <div>
-                <span>Latitud</span>
-                <strong>{{ location.lat | number:'1.5-5' }}</strong>
+                @if (locationError()) {
+                  <p class="location-warning">⚠️ {{ locationError() }} · Se reintentará automáticamente.</p>
+                }
+
+                <div class="location-actions">
+                  <button type="button" class="btn-secondary" (click)="refreshLocation()" [disabled]="locationRefreshing()">
+                    {{ locationRefreshing() ? 'Actualizando...' : '🔄 Actualizar ahora' }}
+                  </button>
+                  <a class="btn-primary-link" [href]="googleMapsUrl" target="_blank" rel="noopener">Abrir en Google Maps</a>
+                  @if (directionsUrl) {
+                    <a class="btn-secondary-link" [href]="directionsUrl" target="_blank" rel="noopener">Cómo llegar</a>
+                  }
+                </div>
               </div>
-              <div>
-                <span>Longitud</span>
-                <strong>{{ location.lng | number:'1.5-5' }}</strong>
-              </div>
-            </div>
-
-            @if (locationError()) {
-              <p class="location-warning">⚠️ {{ locationError() }} · Se reintentará automáticamente.</p>
-            }
-
-            <div class="location-actions">
-              <button type="button" class="btn-secondary" (click)="refreshLocation()" [disabled]="locationRefreshing()">
-                {{ locationRefreshing() ? 'Actualizando...' : '🔄 Actualizar ahora' }}
-              </button>
-              <a class="btn-primary-link" [href]="googleMapsUrl" target="_blank" rel="noopener">Abrir en Google Maps</a>
-              @if (directionsUrl) {
-                <a class="btn-secondary-link" [href]="directionsUrl" target="_blank" rel="noopener">Cómo llegar</a>
-              }
             </div>
           } @else {
             <div class="empty-location">

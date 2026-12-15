@@ -84,120 +84,147 @@
           }
         </div>
 
-        <div class="detail-summary-strip">
-          <div class="summary-item">
-            <span>Productos</span>
-            <strong>{{ order.items.length }}</strong>
-          </div>
-          <div class="summary-item">
-            <span>Total pagado</span>
-            <strong>{{ order.total | currency }}</strong>
-          </div>
-          <div class="summary-item">
-            <span>Entrega</span>
-            <strong>{{ order.deliveryType === 'programado' ? 'Programada' : 'Express' }}</strong>
-          </div>
-        </div>
+        <div class="detail-layout">
+          <div class="detail-main">
+            <div class="detail-section">
+              <div class="section-title">
+                <span class="section-icon">🧾</span>
+                <h4>Productos</h4>
+              </div>
+              <div class="detail-items">
+                @for (item of order.items; track item.productId) {
+                  <div class="detail-item">
+                    <img [src]="item.image" [alt]="item.title" class="item-image" />
+                    <div class="item-info">
+                      <div class="item-title">{{ item.title }}</div>
+                      <div class="item-qty">Cantidad: {{ item.quantity }}</div>
+                      <div class="item-price">{{ item.price | currency }} c/u</div>
+                    </div>
+                    <div class="item-total">{{ item.price * item.quantity | currency }}</div>
+                  </div>
+                }
+              </div>
+              <div class="detail-total">
+                <span>Total:</span>
+                <span>{{ order.total | currency }}</span>
+              </div>
+            </div>
 
-        <div class="detail-section">
-          <div class="section-title">
-            <span class="section-icon">🧾</span>
-            <h4>Productos</h4>
-          </div>
-          <div class="detail-items">
-            @for (item of order.items; track item.productId) {
-              <div class="detail-item">
-                <img [src]="item.image" [alt]="item.title" class="item-image" />
-                <div class="item-info">
-                  <div class="item-title">{{ item.title }}</div>
-                  <div class="item-qty">Cantidad: {{ item.quantity }}</div>
-                  <div class="item-price">{{ item.price | currency }} c/u</div>
+            <div class="detail-section">
+              <div class="section-title">
+                <span class="section-icon">📍</span>
+                <h4>Datos de envío</h4>
+              </div>
+              <div class="info-grid">
+                <div class="info-item">
+                  <span>Nombre</span>
+                  <strong>{{ order.nombre }}</strong>
                 </div>
-                <div class="item-total">{{ item.price * item.quantity | currency }}</div>
-              </div>
-            }
-          </div>
-          <div class="detail-total">
-            <span>Total:</span>
-            <span>{{ order.total | currency }}</span>
-          </div>
-        </div>
-
-        <div class="detail-section">
-          <div class="section-title">
-            <span class="section-icon">📍</span>
-            <h4>Datos de envío</h4>
-          </div>
-          <div class="info-grid">
-            <div class="info-item">
-              <span>Nombre</span>
-              <strong>{{ order.nombre }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Cédula</span>
-              <strong>{{ order.cedula }}</strong>
-            </div>
-            <div class="info-item">
-              <span>Teléfono</span>
-              <strong>{{ order.telefono }}</strong>
-            </div>
-            <div class="info-item info-item-wide">
-              <span>Dirección</span>
-              <strong>{{ order.direccion }}</strong>
-            </div>
-          </div>
-        </div>
-
-        <div class="detail-section">
-          <div class="section-title">
-            <span class="section-icon">💳</span>
-            <h4>Información de pago</h4>
-          </div>
-          <div class="info-grid">
-            <div class="info-item">
-              <span>Método</span>
-              <strong>{{ order.metodoPago }}</strong>
-            </div>
-            @if (order.referencia) {
-              <div class="info-item">
-                <span>Referencia</span>
-                <strong>{{ order.referencia }}</strong>
-              </div>
-            }
-            @if (order.bancoEmisor) {
-              <div class="info-item">
-                <span>Banco emisor</span>
-                <strong>{{ order.bancoEmisor }}</strong>
-              </div>
-            }
-            @if (order.cedulaTitular) {
-              <div class="info-item">
-                <span>Cédula del titular</span>
-                <strong>{{ order.cedulaTitular }}</strong>
-              </div>
-            }
-          </div>
-        </div>
-
-        <div class="detail-section">
-          <div class="section-title">
-            <span class="section-icon">🕒</span>
-            <h4>Historial</h4>
-          </div>
-          <div class="historial-list">
-            @for (h of order.historial; track h.status) {
-              <div class="historial-item">
-                <div class="historial-icon">{{ getStatusIcon(h.status) }}</div>
-                <div class="historial-info">
-                  <div class="historial-status">{{ getStatusLabel(h.status) }}</div>
-                  @if (h.observaciones) {
-                    <div class="historial-obs">{{ h.observaciones }}</div>
-                  }
-                  <div class="historial-date">{{ h.fecha | date:'dd/MM/yyyy HH:mm' }}</div>
+                <div class="info-item">
+                  <span>Cédula</span>
+                  <strong>{{ order.cedula }}</strong>
+                </div>
+                <div class="info-item">
+                  <span>Teléfono</span>
+                  <strong>{{ order.telefono }}</strong>
+                </div>
+                <div class="info-item info-item-wide">
+                  <span>Dirección</span>
+                  <strong>{{ order.direccion }}</strong>
                 </div>
               </div>
-            }
+            </div>
+
+            <div class="detail-section">
+              <div class="section-title">
+                <span class="section-icon">💳</span>
+                <h4>Información de pago</h4>
+              </div>
+              <div class="info-grid">
+                <div class="info-item">
+                  <span>Método</span>
+                  <strong>{{ order.metodoPago }}</strong>
+                </div>
+                @if (order.referencia) {
+                  <div class="info-item">
+                    <span>Referencia</span>
+                    <strong>{{ order.referencia }}</strong>
+                  </div>
+                }
+                @if (order.bancoEmisor) {
+                  <div class="info-item">
+                    <span>Banco emisor</span>
+                    <strong>{{ order.bancoEmisor }}</strong>
+                  </div>
+                }
+                @if (order.cedulaTitular) {
+                  <div class="info-item">
+                    <span>Cédula del titular</span>
+                    <strong>{{ order.cedulaTitular }}</strong>
+                  </div>
+                }
+              </div>
+            </div>
+
+            <div class="detail-section">
+              <div class="section-title">
+                <span class="section-icon">🕒</span>
+                <h4>Historial</h4>
+              </div>
+              <div class="historial-list">
+                @for (h of order.historial; track h.status) {
+                  <div class="historial-item">
+                    <div class="historial-icon">{{ getStatusIcon(h.status) }}</div>
+                    <div class="historial-info">
+                      <div class="historial-status">{{ getStatusLabel(h.status) }}</div>
+                      @if (h.observaciones) {
+                        <div class="historial-obs">{{ h.observaciones }}</div>
+                      }
+                      <div class="historial-date">{{ h.fecha | date:'dd/MM/yyyy HH:mm' }}</div>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
           </div>
+
+          <aside class="detail-aside">
+            <div class="detail-summary-strip">
+              <div class="summary-item">
+                <span>Productos</span>
+                <strong>{{ order.items.length }}</strong>
+              </div>
+              <div class="summary-item">
+                <span>Total pagado</span>
+                <strong>{{ order.total | currency }}</strong>
+              </div>
+              <div class="summary-item">
+                <span>Entrega</span>
+                <strong>{{ order.deliveryType === 'programado' ? 'Programada' : 'Express' }}</strong>
+              </div>
+            </div>
+
+            <div class="detail-section aside-section">
+              <div class="section-title">
+                <span class="section-icon">✅</span>
+                <h4>Resumen de compra</h4>
+              </div>
+              <div class="info-grid">
+                <div class="info-item">
+                  <span>Estado</span>
+                  <strong>{{ getStatusLabel(order.status) }}</strong>
+                </div>
+                <div class="info-item">
+                  <span>Fecha</span>
+                  <strong>{{ order.createdAt | date:'dd/MM/yyyy HH:mm' }}</strong>
+                </div>
+                <div class="info-item info-item-wide">
+                  <span>Número de pedido</span>
+                  <strong>#{{ order.id }}</strong>
+                </div>
+              </div>
+            </div>
+          </aside>
         </div>
       </div>
     </div>

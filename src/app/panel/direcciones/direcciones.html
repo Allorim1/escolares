@@ -1,6 +1,10 @@
 <section class="direcciones-container">
   <div class="direcciones-header">
-    <h3>Mis Direcciones</h3>
+    <div class="header-copy">
+      <p class="section-eyebrow">Entregas</p>
+      <h3>Mis Direcciones</h3>
+      <p class="section-subtitle">Administra los lugares donde recibes tus pedidos.</p>
+    </div>
     @if (!editando()) {
       <button class="btn-agregar" (click)="nuevaDireccion()">Agregar Dirección</button>
     }

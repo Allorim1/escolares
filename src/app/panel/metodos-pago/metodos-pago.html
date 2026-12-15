@@ -1,6 +1,10 @@
 <section class="metodos-container">
   <div class="metodos-header">
-    <h3>Mis Métodos de Pago</h3>
+    <div class="header-copy">
+      <p class="section-eyebrow">Pagos</p>
+      <h3>Mis Métodos de Pago</h3>
+      <p class="section-subtitle">Guarda tus formas de pago para agilizar tus compras.</p>
+    </div>
     @if (!editando()) {
       <button class="btn-agregar" (click)="nuevoMetodo()">Agregar Método</button>
     }

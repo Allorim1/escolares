@@ -122,39 +122,6 @@
   box-shadow: 0 0 0 3px rgba(29, 99, 193, 0.08);
 }
 
-.supervisor-field {
-  grid-column: 1 / -1;
-}
-
-.password-input-wrapper {
-  position: relative;
-}
-
-.password-input-wrapper input {
-  padding-right: 2.75rem;
-}
-
-.toggle-password {
-  position: absolute;
-  right: 0.6rem;
-  top: 50%;
-  transform: translateY(-50%);
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  width: 1.5rem;
-  height: 1.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-}
-
-.toggle-password:hover {
-  color: var(--brand);
-}
-
 .perfil-actions {
   display: flex;
   gap: 10px;

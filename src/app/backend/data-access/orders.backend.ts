@@ -56,6 +56,23 @@ export interface OrderMessage {
   fecha: Date;
 }
 
+export interface DeliveryLocation {
+  orderId: string;
+  status: OrderStatus;
+  deliveryPersonId?: string | null;
+  deliveryPersonName?: string | null;
+  location?: {
+    lat: number;
+    lng: number;
+    timestamp: Date | string;
+  } | null;
+  destination?: {
+    lat: number;
+    lng: number;
+    direccion?: string;
+  } | null;
+}
+
 export type OrderStatus =
   | 'confirmar'
   | 'pendiente'
@@ -117,6 +134,10 @@ export class OrdersBackend {
 
   getOrder(id: string): Observable<Order> {
     return this.http.get<Order>(`${this.API_URL}/${id}`);
+  }
+
+  getDeliveryLocation(id: string): Observable<DeliveryLocation> {
+    return this.http.get<DeliveryLocation>(`${this.API_URL}/${id}/delivery-location`);
   }
 
   createOrder(orderData: CreateOrderData): Observable<Order> {

@@ -1,10 +1,11 @@
-import { Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
+import { Component, inject, signal, computed, OnInit, OnDestroy } from '@angular/core';
 import { NotificationService } from '../../shared/data-access/notification.service';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CurrencyPipe, DatePipe, CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { OrdersBackend, Order, OrderStatus } from '../../backend/data-access/orders.backend';
+import { OrdersBackend, Order, OrderStatus, DeliveryLocation } from '../../backend/data-access/orders.backend';
 import { HttpClient } from '@angular/common/http';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { AuthService } from '../../shared/data-access/auth.service';
 import { io, Socket } from 'socket.io-client';
 
@@ -43,6 +44,7 @@ export default class Pedidos implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private http = inject(HttpClient);
+  private sanitizer = inject(DomSanitizer);
   authService = inject(AuthService);
   
   orders = signal<Order[]>([]);
@@ -54,6 +56,35 @@ export default class Pedidos implements OnInit, OnDestroy {
   showDeliveryPersonModal = signal(false);
   selectedDeliveryPerson = signal<DeliveryPerson | null>(null);
   deliveryPersonLoading = signal(false);
+
+  // Ubicación del repartidor (se actualiza por socket y por polling)
+  showLocationModal = signal(false);
+  deliveryLocation = signal<DeliveryLocation | null>(null);
+  locationLoading = signal(false);
+  locationRefreshing = signal(false);
+  locationError = signal('');
+  private locationPollId: number | null = null;
+  private locationOrderId: string | null = null;
+
+  locationMapUrl = computed<SafeResourceUrl | null>(() => {
+    const location = this.deliveryLocation()?.location;
+    if (!location || typeof location.lat !== 'number' || typeof location.lng !== 'number') return null;
+    const url = `https://maps.google.com/maps?q=${location.lat},${location.lng}&z=16&output=embed`;
+    return this.sanitizer.bypassSecurityTrustResourceUrl(url);
+  });
+
+  get googleMapsUrl(): string {
+    const location = this.deliveryLocation()?.location;
+    if (!location) return '#';
+    return `https://www.google.com/maps/search/?api=1&query=${location.lat},${location.lng}`;
+  }
+
+  get directionsUrl(): string | null {
+    const origin = this.deliveryLocation()?.location;
+    const destination = this.deliveryLocation()?.destination;
+    if (!origin || !destination) return null;
+    return `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}`;
+  }
 
   // Mensajería del pedido
   showMessagesModal = signal(false);
@@ -96,12 +127,46 @@ export default class Pedidos implements OnInit, OnDestroy {
   }
 
   private handleDeliveryLocation(data: any) {
-    const deliveryPersonId = data?.deliveryPersonId;
-    if (!deliveryPersonId) return;
-    const orders = this.orders().map(o => o.deliveryPersonId === deliveryPersonId ? { ...o, repartidorUbicacion: { lat: data.lat, lng: data.lng, timestamp: new Date() } } : o);
+    const lat = Number(data?.lat);
+    const lng = Number(data?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+    const deliveryPersonId = data?.deliveryPersonId as string | undefined;
+    const orderId = data?.orderId as string | undefined;
+    const location = { lat, lng, timestamp: new Date() };
+
+    if (orderId) {
+      this.applyLocationToOrder(orderId, location);
+    } else if (deliveryPersonId) {
+      const orders = this.orders().map(o => o.deliveryPersonId === deliveryPersonId ? { ...o, repartidorUbicacion: location } : o);
+      this.orders.set(orders);
+      const sel = this.selectedOrder();
+      if (sel && sel.deliveryPersonId === deliveryPersonId) {
+        const found = orders.find(o => o.id === sel.id);
+        if (found) this.selectedOrder.set(found);
+      }
+    }
+
+    const current = this.deliveryLocation();
+    if (this.showLocationModal() && current && (!orderId || orderId === current.orderId)) {
+      this.deliveryLocation.set({ ...current, location });
+      this.locationError.set('');
+    }
+  }
+
+  private applyLocationToOrder(orderId: string, location: { lat: number; lng: number; timestamp: Date | string }) {
+    const normalized = {
+      lat: location.lat,
+      lng: location.lng,
+      timestamp: location.timestamp instanceof Date ? location.timestamp : new Date(location.timestamp),
+    };
+    const orders = this.orders().map(o => o.id === orderId ? { ...o, repartidorUbicacion: normalized } : o);
     this.orders.set(orders);
     const sel = this.selectedOrder();
-    if (sel && sel.deliveryPersonId === deliveryPersonId) { const found = orders.find(o => o.id === sel.id); if (found) this.selectedOrder.set(found); }
+    if (sel?.id === orderId) {
+      const found = orders.find(o => o.id === orderId);
+      if (found) this.selectedOrder.set(found);
+    }
   }
 
   canCancel(order: Order | null): boolean {
@@ -124,6 +189,7 @@ export default class Pedidos implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.stopLocationPolling();
     this.desconectarSocket();
   }
 
@@ -251,6 +317,70 @@ export default class Pedidos implements OnInit, OnDestroy {
 
   closeDetail() {
     this.selectedOrder.set(null);
+  }
+
+  canViewDeliveryLocation(order: Order | null): boolean {
+    if (!order) return false;
+    const location = order.repartidorUbicacion;
+    if (location && location.lat != null && location.lng != null) return true;
+    return !!order.deliveryPersonId && !['entregado', 'cancelado'].includes(order.status);
+  }
+
+  openLocationModal() {
+    const order = this.selectedOrder();
+    if (!order || !this.canViewDeliveryLocation(order)) return;
+
+    this.stopLocationPolling();
+    this.locationOrderId = order.id;
+    this.deliveryLocation.set(null);
+    this.locationError.set('');
+    this.locationLoading.set(true);
+    this.showLocationModal.set(true);
+
+    this.loadDeliveryLocation();
+    this.locationPollId = window.setInterval(() => this.loadDeliveryLocation(true), 15000);
+  }
+
+  closeLocationModal() {
+    this.stopLocationPolling();
+    this.showLocationModal.set(false);
+    this.deliveryLocation.set(null);
+    this.locationError.set('');
+    this.locationOrderId = null;
+  }
+
+  refreshLocation() {
+    this.loadDeliveryLocation();
+  }
+
+  private stopLocationPolling() {
+    if (this.locationPollId !== null) {
+      window.clearInterval(this.locationPollId);
+      this.locationPollId = null;
+    }
+  }
+
+  private loadDeliveryLocation(silent = false) {
+    const orderId = this.locationOrderId;
+    if (!orderId) return;
+
+    if (silent) this.locationRefreshing.set(true);
+    else this.locationLoading.set(true);
+
+    this.ordersBackend.getDeliveryLocation(orderId).subscribe({
+      next: (data) => {
+        this.deliveryLocation.set(data);
+        this.locationLoading.set(false);
+        this.locationRefreshing.set(false);
+        this.locationError.set('');
+        if (data.location) this.applyLocationToOrder(orderId, data.location);
+      },
+      error: (err) => {
+        this.locationLoading.set(false);
+        this.locationRefreshing.set(false);
+        this.locationError.set(err?.error?.error || 'No se pudo cargar la ubicación');
+      },
+    });
   }
 
   getStatusLabel(status: OrderStatus): string {

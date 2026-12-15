@@ -39,7 +39,7 @@
           </div>
 
           <div class="order-actions">
-            <button class="btn-repeat" (click)="repeatOrder($event, order)">
+            <button type="button" class="btn-repeat" (click)="repeatOrder($event, order)">
               🛒 Repetir compra
             </button>
           </div>
@@ -49,38 +49,63 @@
   }
 </section>
 
-@if (selectedOrder()) {
-  <div class="modal-overlay" (click)="($event.target === $event.currentTarget) && (closeDetail())" tabindex="0" (keydown.enter)="closeDetail()" (keydown.space)="closeDetail(); $event.preventDefault()">
-    <div class="order-detail-modal">
-      <div class="modal-header">
-        <h3>Detalle del Pedido #{{ selectedOrder()?.id }}</h3>
-        <button class="close-btn" (click)="closeDetail()">&times;</button>
+@if (selectedOrder(); as order) {
+  <div class="modal-overlay" role="dialog" aria-modal="true" (click)="($event.target === $event.currentTarget) && (closeDetail())" tabindex="0" (keydown.enter)="closeDetail()" (keydown.space)="closeDetail(); $event.preventDefault()">
+    <div class="order-detail-modal detail-modal">
+      <div class="modal-header detail-modal-header">
+        <div class="header-copy">
+          <p class="section-eyebrow">Compra realizada</p>
+          <h3>Pedido #{{ order.id }}</h3>
+          <p class="section-subtitle">Realizado el {{ order.createdAt | date:'dd/MM/yyyy HH:mm' }}</p>
+        </div>
+        <div class="detail-header-actions">
+          <span class="status-pill">{{ getStatusIcon(order.status) }} {{ getStatusLabel(order.status) }}</span>
+          <button type="button" class="close-btn" (click)="closeDetail()" aria-label="Cerrar detalle">&times;</button>
+        </div>
       </div>
 
-      <div class="modal-body">
+      <div class="modal-body detail-body">
         <div class="detail-status-tracker">
           @for (step of statusSteps; track step.status; let i = $index) {
-            <div class="detail-step" [class.completed]="getStatusIndex(selectedOrder()!.status) > i" [class.active]="selectedOrder()!.status === step.status">
+            <div class="detail-step" [class.completed]="getStatusIndex(order.status) > i" [class.active]="order.status === step.status">
               <div class="detail-step-icon">{{ step.icon }}</div>
               <div class="detail-step-info">
                 <div class="detail-step-label">{{ step.label }}</div>
-                @if (selectedOrder()!.status === step.status && selectedOrder()!.historial[getStatusIndex(selectedOrder()!.status)]) {
+                @if (order.status === step.status && order.historial[getStatusIndex(order.status)]) {
                   <div class="detail-step-date">
-                    {{ selectedOrder()!.historial[getStatusIndex(selectedOrder()!.status)]?.fecha | date:'dd/MM/yyyy HH:mm' }}
+                    {{ order.historial[getStatusIndex(order.status)]?.fecha | date:'dd/MM/yyyy HH:mm' }}
                   </div>
                 }
               </div>
             </div>
             @if (i < statusSteps.length - 1) {
-              <div class="detail-step-line" [class.completed]="getStatusIndex(selectedOrder()!.status) > i"></div>
+              <div class="detail-step-line" [class.completed]="getStatusIndex(order.status) > i"></div>
             }
           }
         </div>
 
+        <div class="detail-summary-strip">
+          <div class="summary-item">
+            <span>Productos</span>
+            <strong>{{ order.items.length }}</strong>
+          </div>
+          <div class="summary-item">
+            <span>Total pagado</span>
+            <strong>{{ order.total | currency }}</strong>
+          </div>
+          <div class="summary-item">
+            <span>Entrega</span>
+            <strong>{{ order.deliveryType === 'programado' ? 'Programada' : 'Express' }}</strong>
+          </div>
+        </div>
+
         <div class="detail-section">
-          <h4>Productos</h4>
+          <div class="section-title">
+            <span class="section-icon">🧾</span>
+            <h4>Productos</h4>
+          </div>
           <div class="detail-items">
-            @for (item of selectedOrder()?.items; track item.productId) {
+            @for (item of order.items; track item.productId) {
               <div class="detail-item">
                 <img [src]="item.image" [alt]="item.title" class="item-image" />
                 <div class="item-info">
@@ -94,36 +119,73 @@
           </div>
           <div class="detail-total">
             <span>Total:</span>
-            <span>{{ selectedOrder()?.total | currency }}</span>
+            <span>{{ order.total | currency }}</span>
           </div>
         </div>
 
         <div class="detail-section">
-          <h4>Datos de Envío</h4>
-          <p><strong>Nombre:</strong> {{ selectedOrder()?.nombre }}</p>
-          <p><strong>Cédula:</strong> {{ selectedOrder()?.cedula }}</p>
-          <p><strong>Teléfono:</strong> {{ selectedOrder()?.telefono }}</p>
-          <p><strong>Dirección:</strong> {{ selectedOrder()?.direccion }}</p>
+          <div class="section-title">
+            <span class="section-icon">📍</span>
+            <h4>Datos de envío</h4>
+          </div>
+          <div class="info-grid">
+            <div class="info-item">
+              <span>Nombre</span>
+              <strong>{{ order.nombre }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Cédula</span>
+              <strong>{{ order.cedula }}</strong>
+            </div>
+            <div class="info-item">
+              <span>Teléfono</span>
+              <strong>{{ order.telefono }}</strong>
+            </div>
+            <div class="info-item info-item-wide">
+              <span>Dirección</span>
+              <strong>{{ order.direccion }}</strong>
+            </div>
+          </div>
         </div>
 
         <div class="detail-section">
-          <h4>Información de Pago</h4>
-          <p><strong>Método:</strong> {{ selectedOrder()?.metodoPago }}</p>
-          @if (selectedOrder()?.referencia) {
-            <p><strong>Referencia:</strong> {{ selectedOrder()?.referencia }}</p>
-          }
-          @if (selectedOrder()?.bancoEmisor) {
-            <p><strong>Banco Emisor:</strong> {{ selectedOrder()?.bancoEmisor }}</p>
-          }
-          @if (selectedOrder()?.cedulaTitular) {
-            <p><strong>Cédula Titular:</strong> {{ selectedOrder()?.cedulaTitular }}</p>
-          }
+          <div class="section-title">
+            <span class="section-icon">💳</span>
+            <h4>Información de pago</h4>
+          </div>
+          <div class="info-grid">
+            <div class="info-item">
+              <span>Método</span>
+              <strong>{{ order.metodoPago }}</strong>
+            </div>
+            @if (order.referencia) {
+              <div class="info-item">
+                <span>Referencia</span>
+                <strong>{{ order.referencia }}</strong>
+              </div>
+            }
+            @if (order.bancoEmisor) {
+              <div class="info-item">
+                <span>Banco emisor</span>
+                <strong>{{ order.bancoEmisor }}</strong>
+              </div>
+            }
+            @if (order.cedulaTitular) {
+              <div class="info-item">
+                <span>Cédula del titular</span>
+                <strong>{{ order.cedulaTitular }}</strong>
+              </div>
+            }
+          </div>
         </div>
 
         <div class="detail-section">
-          <h4>Historial</h4>
+          <div class="section-title">
+            <span class="section-icon">🕒</span>
+            <h4>Historial</h4>
+          </div>
           <div class="historial-list">
-            @for (h of selectedOrder()?.historial; track h.status) {
+            @for (h of order.historial; track h.status) {
               <div class="historial-item">
                 <div class="historial-icon">{{ getStatusIcon(h.status) }}</div>
                 <div class="historial-info">

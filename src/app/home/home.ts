@@ -564,13 +564,13 @@ interface HomeStory {
       }
       .stories-strip::-webkit-scrollbar { display: none; }
       .story-bubble {
-        flex: 0 0 auto; width: 92px; display: flex; flex-direction: column; align-items: center; gap: .6rem;
+        flex: 0 0 auto; width: 128px; display: flex; flex-direction: column; align-items: center; gap: .6rem;
         background: none; border: 0; padding: 0; cursor: pointer; scroll-snap-align: center;
         font: inherit; color: inherit;
       }
       .story-bubble:focus-visible { outline: 3px solid rgba(29,99,193,.28); outline-offset: 4px; border-radius: 16px; }
       .story-ring {
-        width: 84px; height: 84px; border-radius: 50%; padding: 3px; box-sizing: border-box;
+        width: 120px; height: 120px; border-radius: 50%; padding: 3px; box-sizing: border-box;
         background: conic-gradient(from 180deg, #f58529, #dd2a7b, #8134af, #515bd4, #f58529);
         transition: transform .2s, filter .2s;
       }
@@ -588,8 +588,8 @@ interface HomeStory {
       }
       .story-avatar-play svg { margin-left: 1px; }
       .story-name {
-        font-size: .8rem; font-weight: 600; color: #334e6b; line-height: 1.25; text-align: center;
-        max-width: 92px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        font-size: .85rem; font-weight: 600; color: #334e6b; line-height: 1.25; text-align: center;
+        max-width: 128px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       }
 
       /* Story viewer (overlay) */
@@ -601,7 +601,7 @@ interface HomeStory {
         position: absolute; inset: 0; background: rgba(10, 18, 32, .82); border: 0; padding: 0; cursor: pointer;
       }
       .story-panel {
-        position: relative; width: min(420px, 100%); height: min(760px, calc(100vh - 32px));
+        position: relative; width: min(520px, 96vw); height: min(880px, calc(100vh - 32px));
         border-radius: 18px; overflow: hidden; background-color: #1a2a3a; background-size: cover; background-position: center;
         box-shadow: 0 24px 70px rgba(0,0,0,.45); display: flex; flex-direction: column;
         color: #fff; isolation: isolate;
@@ -655,13 +655,20 @@ interface HomeStory {
       .story-nav:hover { background: rgba(255,255,255,.3); }
       .story-nav-prev { left: 10px; }
       .story-nav-next { right: 10px; }
+      .story-video-error {
+        position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: .45rem; padding: 2rem;
+        background: rgba(10, 18, 32, .86); color: #fff; text-align: center;
+      }
+      .story-video-error strong { font-size: 1rem; }
+      .story-video-error span { font-size: .82rem; color: rgba(255,255,255,.8); line-height: 1.4; }
 
       @media (max-width: 768px) {
         .home-stories-section { margin-bottom: 2.5rem; padding: 0 .75rem; }
         .stories-strip { justify-content: flex-start; gap: 1rem; padding-left: .25rem; padding-right: .25rem; }
-        .story-bubble { width: 82px; }
-        .story-ring { width: 76px; height: 76px; }
-        .story-name { max-width: 82px; font-size: .76rem; }
+        .story-bubble { width: 112px; }
+        .story-ring { width: 104px; height: 104px; }
+        .story-name { max-width: 112px; font-size: .8rem; }
       }
       @media (max-width: 520px) {
         .story-viewer { padding: 0; }
@@ -759,6 +766,8 @@ export default class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   private storyStartedAt = 0;
   private storyElapsed = 0;
   private storyVideo: HTMLVideoElement | null = null;
+  private storyErrorTimer: number | null = null;
+  storyVideoError = signal(false);
 
   @ViewChildren('revealElement') revealElements!: QueryList<ElementRef>;
 
@@ -856,8 +865,8 @@ export default class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!url) return '';
     if (/^(https?:)?\/\//.test(url) || url.startsWith('data:') || url.startsWith('blob:')) return url;
     if (url.startsWith('/uploads')) {
-      const base = (environment.apiUrl || '').replace(/\/api\/?$/, '');
-      return `${base}${url}`;
+      const api = (environment.apiUrl || '').replace(/\/+$/, '');
+      return `${api}${url}`;
     }
     return url;
   }
@@ -1050,18 +1059,29 @@ export default class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   openStory(index: number) {
     const list = this.stories();
     if (index < 0 || index >= list.length) return;
+    this.clearStoryErrorTimer();
+    this.storyVideoError.set(false);
+    this.pauseCurrentVideo();
+    this.storyVideo = null;
     this.activeStoryIndex.set(index);
     this.storyProgress.set(0);
+    this.storyElapsed = 0;
     this.markStorySeen(list[index].id);
     if (isPlatformBrowser(this.platformId)) document.body.style.overflow = 'hidden';
     this.startStoryTimer();
+    // Try to start the video after the view renders (in case autoplay was blocked).
+    setTimeout(() => this.tryPlayCurrentVideo(), 0);
   }
 
   closeStory() {
+    this.clearStoryErrorTimer();
+    this.storyVideoError.set(false);
+    this.pauseCurrentVideo();
     this.clearStoryTimer();
     this.activeStoryIndex.set(null);
     this.storyProgress.set(0);
     this.storyElapsed = 0;
+    this.storyVideo = null;
     if (isPlatformBrowser(this.platformId)) document.body.style.overflow = '';
   }
 
@@ -1101,6 +1121,43 @@ export default class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
 
   onStoryVideoRef(el: HTMLVideoElement | null) {
     this.storyVideo = el;
+  }
+
+  private clearStoryErrorTimer(): void {
+    if (this.storyErrorTimer !== null) {
+      window.clearTimeout(this.storyErrorTimer);
+      this.storyErrorTimer = null;
+    }
+  }
+
+  private pauseCurrentVideo(): void {
+    const v = this.storyVideo;
+    if (v && !v.paused) {
+      try { v.pause(); } catch { /* noop */ }
+    }
+  }
+
+  private tryPlayCurrentVideo(): void {
+    if (!isPlatformBrowser(this.platformId)) return;
+    const v = this.storyVideo ?? document.querySelector<HTMLVideoElement>('.story-media-video');
+    if (!v) return;
+    this.storyVideo = v;
+    if (v.paused || v.ended) {
+      const p = v.play();
+      if (p && typeof p.catch === 'function') p.catch(() => undefined);
+    }
+  }
+
+  onStoryVideoError(event: Event): void {
+    const v = event.target as HTMLVideoElement | null;
+    if (v) this.storyVideo = v;
+    this.storyVideoError.set(true);
+    this.clearStoryTimer();
+    this.clearStoryErrorTimer();
+    this.storyErrorTimer = window.setTimeout(() => {
+      this.storyErrorTimer = null;
+      this.nextStory();
+    }, 3500);
   }
 
   onStoryVideoTimeUpdate(event: Event) {

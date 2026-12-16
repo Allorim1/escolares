@@ -67,7 +67,9 @@ export class AdminHistoriasComponent implements OnInit {
   resolveMediaUrl(url?: string): string {
     if (!url) return '';
     if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('/banner') || url.startsWith('/primera') || url.startsWith('/segunda') || url.startsWith('/ubicacion')) return url;
-    if (url.startsWith('/uploads')) return `${environment.apiUrl.replace(/\/api\/?$/, '')}${url}`;
+    if (url.startsWith('/uploads')) {
+      return `${environment.apiUrl.replace(/\/+$/, '')}${url}`;
+    }
     return url;
   }
 

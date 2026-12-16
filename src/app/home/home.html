@@ -250,6 +250,8 @@
     <img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="WhatsApp" />
   </a>
 
+  </div>
+
   @if (activeStory; as story) {
     <div class="story-viewer" role="dialog" aria-modal="true" [attr.aria-label]="story.title"
       (keydown)="onStoryKeydown($event)" tabindex="-1">
@@ -290,13 +292,20 @@
               class="story-media-img story-media-video"
               playsinline
               muted
-              [autoplay]="!false"
-              preload="metadata"
+              autoplay
+              preload="auto"
               (loadedmetadata)="onStoryVideoLoaded($event); onStoryVideoRef(storyVideoEl)"
               (timeupdate)="onStoryVideoTimeUpdate($event)"
               (ended)="onStoryVideoEnded()"
               (playing)="onStoryVideoRef(storyVideoEl)"
+              (error)="onStoryVideoError($event)"
             ></video>
+            @if (storyVideoError()) {
+              <div class="story-video-error" role="alert">
+                <strong>No se pudo reproducir el video</strong>
+                <span>Revisa que sea MP4/H.264 o WebM y que el archivo se haya subido correctamente.</span>
+              </div>
+            }
           } @else {
             <img [src]="story.image" [alt]="story.title" class="story-media-img" />
           }
@@ -322,7 +331,6 @@
       </div>
     </div>
   }
-  </div>
 
   <main class="mobile-home-view">
     <section class="mobile-home-intro" aria-labelledby="mobile-home-title">

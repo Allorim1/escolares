@@ -327,7 +327,7 @@
   /* Mobile stories strip */
   .mobile-stories-section { margin-top: 1.5rem; }
   .mobile-stories-section .mobile-section-heading { margin-bottom: 0.6rem; }
-  .stories-strip--mobile { justify-content: flex-start; padding: .25rem 0 .5rem; gap: .9rem; }
-  .mobile-stories-section .story-bubble { width: 78px; }
-  .mobile-stories-section .story-ring { width: 72px; height: 72px; }
-  .mobile-stories-section .story-name { max-width: 78px; font-size: .74rem; }
+.stories-strip--mobile { justify-content: flex-start; padding: .25rem 0 .5rem; gap: .9rem; }
+  .mobile-stories-section .story-bubble { width: 112px; }
+  .mobile-stories-section .story-ring { width: 104px; height: 104px; }
+  .mobile-stories-section .story-name { max-width: 112px; font-size: .8rem; }

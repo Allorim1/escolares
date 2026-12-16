@@ -57,8 +57,9 @@
         </div>
         <div class="products-grid">
           @for (product of productosDestacados().slice(0, 8); track product.id) {
-            <a class="product-card" [routerLink]="['/products', product.id]">
-              @if (product.enOferta) { <span class="product-badge">Oferta</span> }
+            <a class="product-card" [routerLink]="['/products', product.id]" [class.agotado-card]="isAgotado(product)">
+              @if (isAgotado(product)) { <span class="product-badge agotado">Agotado</span> }
+              @else if (product.enOferta) { <span class="product-badge">Oferta</span> }
               <div class="product-image-wrap">
                 <img [src]="product.image" [alt]="product.title" class="product-image" loading="lazy" onerror="this.src='/placeholder.png'" />
               </div>
@@ -90,8 +91,9 @@
         </div>
         <div class="products-grid">
           @for (product of productosRecomendados().slice(0, 8); track product.id) {
-            <a class="product-card" [routerLink]="['/products', product.id]">
-              @if (product.enOferta) { <span class="product-badge">Oferta</span> }
+            <a class="product-card" [routerLink]="['/products', product.id]" [class.agotado-card]="isAgotado(product)">
+              @if (isAgotado(product)) { <span class="product-badge agotado">Agotado</span> }
+              @else if (product.enOferta) { <span class="product-badge">Oferta</span> }
               <div class="product-image-wrap">
                 <img [src]="product.image" [alt]="product.title" class="product-image" loading="lazy" onerror="this.src='/placeholder.png'" />
               </div>
@@ -272,8 +274,10 @@
 
         <div class="mobile-product-grid">
           @for (product of productosDestacados().slice(0, 6); track product.id) {
-            <a [routerLink]="['/products', product.id]" class="mobile-product-card">
-              @if (product.enOferta) {
+            <a [routerLink]="['/products', product.id]" class="mobile-product-card" [class.agotado-card]="isAgotado(product)">
+              @if (isAgotado(product)) {
+                <span class="mobile-product-badge agotado">Agotado</span>
+              } @else if (product.enOferta) {
                 <span class="mobile-product-badge">Oferta</span>
               }
               <img [src]="product.image" [alt]="product.title" loading="lazy" />

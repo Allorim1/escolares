@@ -482,6 +482,15 @@ import { Product } from '../shared/interfaces/product.interface';
         font-weight: 700;
         letter-spacing: .01em;
       }
+      .product-badge.agotado {
+        background: #374151;
+        color: #fff;
+      }
+      .product-card.agotado-card .product-image,
+      .product-card.agotado-card .product-title,
+      .product-card.agotado-card .product-price {
+        opacity: 0.72;
+      }
       .product-image-wrap { background: #f7faff; padding: 1rem; overflow: hidden; }
       .product-image {
         width: 100%;
@@ -884,11 +893,20 @@ export default class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     this.brandObserver.observe(section);
   }
 
+  isAgotado(product: Product): boolean {
+    if (product.estado === 'agotado') return true;
+    const units = product.unidades ?? product.stock;
+    return typeof units === 'number' && units <= 0;
+  }
+
   get productosDestacados() {
     return computed(() => {
       const all = this.productsState.allProducts();
       if (!Array.isArray(all) || all.length === 0) return [];
-      return [...all].sort((a, b) => (b.rating?.count || 0) - (a.rating?.count || 0)).slice(0, 10);
+      return [...all]
+        .filter((p) => !this.isAgotado(p))
+        .sort((a, b) => (b.rating?.count || 0) - (a.rating?.count || 0))
+        .slice(0, 10);
     });
   }
 
@@ -896,7 +914,8 @@ export default class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     return computed(() => {
       const stored = this.getStoredRecomendados();
       if (stored) {
-        return stored;
+        const filtered = stored.filter((p) => !this.isAgotado(p));
+        if (filtered.length > 0) return filtered.slice(0, 10);
       }
       return this.generateNewRecomendados();
     });
@@ -926,7 +945,8 @@ export default class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
     const all = this.productsState.allProducts();
     if (!Array.isArray(all) || all.length === 0) return [];
 
-    const shuffled = [...all].sort(() => 0.5 - Math.random());
+    const disponibles = all.filter((p) => !this.isAgotado(p));
+    const shuffled = [...(disponibles.length > 0 ? disponibles : all)].sort(() => 0.5 - Math.random());
     const selected = shuffled.slice(0, 10);
 
     if (isPlatformBrowser(this.platformId)) {

@@ -198,6 +198,15 @@
     font-size: 0.68rem;
     font-weight: 700;
   }
+  .mobile-product-badge.agotado {
+    background: #374151;
+    color: #fff;
+  }
+  .mobile-product-card.agotado-card img,
+  .mobile-product-card.agotado-card h3,
+  .mobile-product-card.agotado-card .mobile-product-price {
+    opacity: 0.72;
+  }
   .mobile-product-info {
     display: flex;
     min-height: 112px;

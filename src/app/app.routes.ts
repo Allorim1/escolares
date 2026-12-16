@@ -165,6 +165,10 @@ export const routes: Routes = [
              path: 'noticias',
              loadComponent: () => import('./admin/noticias/admin-noticias').then((m) => m.AdminNoticiasComponent),
            },
+           {
+             path: 'historias',
+             loadComponent: () => import('./admin/historias/admin-historias').then((m) => m.AdminHistoriasComponent),
+           },
           {
             path: 'pedidos',
             loadComponent: () => import('./admin/pedidos/admin-pedidos').then((m) => m.AdminPedidos),

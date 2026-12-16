@@ -57,8 +57,9 @@
         </div>
         <div class="products-grid">
           @for (product of productosDestacados().slice(0, 8); track product.id) {
-            <a class="product-card" [routerLink]="['/products', product.id]">
-              @if (product.enOferta) { <span class="product-badge">Oferta</span> }
+            <a class="product-card" [routerLink]="['/products', product.id]" [class.agotado-card]="isAgotado(product)">
+              @if (isAgotado(product)) { <span class="product-badge agotado">Agotado</span> }
+              @else if (product.enOferta) { <span class="product-badge">Oferta</span> }
               <div class="product-image-wrap">
                 <img [src]="product.image" [alt]="product.title" class="product-image" loading="lazy" onerror="this.src='/placeholder.png'" />
               </div>
@@ -90,8 +91,9 @@
         </div>
         <div class="products-grid">
           @for (product of productosRecomendados().slice(0, 8); track product.id) {
-            <a class="product-card" [routerLink]="['/products', product.id]">
-              @if (product.enOferta) { <span class="product-badge">Oferta</span> }
+            <a class="product-card" [routerLink]="['/products', product.id]" [class.agotado-card]="isAgotado(product)">
+              @if (isAgotado(product)) { <span class="product-badge agotado">Agotado</span> }
+              @else if (product.enOferta) { <span class="product-badge">Oferta</span> }
               <div class="product-image-wrap">
                 <img [src]="product.image" [alt]="product.title" class="product-image" loading="lazy" onerror="this.src='/placeholder.png'" />
               </div>
@@ -107,6 +109,41 @@
                 }
               </div>
             </a>
+          }
+        </div>
+      </section>
+    }
+
+    @if (stories().length > 0) {
+      <section class="home-stories-section reveal-init" #revealElement aria-labelledby="home-stories-title">
+        <div class="section-heading section-heading--center">
+          <div>
+            <p class="section-eyebrow">Descubre</p>
+            <h2 class="section-title" id="home-stories-title">Novedades rápidas</h2>
+          </div>
+        </div>
+        <div class="stories-strip" role="list" aria-label="Historias de Escolares">
+          @for (story of stories(); track story.id; let i = $index) {
+            <button type="button" class="story-bubble" role="listitem" (click)="openStory(i)"
+              [class.seen]="isStorySeen(story.id)" [attr.aria-label]="'Abrir historia: ' + story.title">
+              <span class="story-ring">
+                <span class="story-avatar">
+                  @if (story.mediaTipo === 'video') {
+                    @if (story.posterUrl) {
+                      <img [src]="story.posterUrl" [alt]="story.title" loading="lazy" />
+                    } @else {
+                      <video [src]="story.image" muted playsinline preload="metadata"></video>
+                    }
+                    <span class="story-avatar-play" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                    </span>
+                  } @else {
+                    <img [src]="story.image" [alt]="story.title" loading="lazy" onerror="this.style.display='none'" />
+                  }
+                </span>
+              </span>
+              <span class="story-name">{{ story.title }}</span>
+            </button>
           }
         </div>
       </section>
@@ -212,7 +249,88 @@
   <a href="https://wa.me/584241234567" target="_blank" rel="noopener noreferrer" class="whatsapp-float" aria-label="Contactar por WhatsApp">
     <img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="WhatsApp" />
   </a>
+
   </div>
+
+  @if (activeStory; as story) {
+    <div class="story-viewer" role="dialog" aria-modal="true" [attr.aria-label]="story.title"
+      (keydown)="onStoryKeydown($event)" tabindex="-1">
+      <button type="button" class="story-backdrop" (click)="closeStory()" aria-label="Cerrar historias"></button>
+      <div class="story-panel" [style.background-image]="story.bg">
+        <div class="story-progress-bars" aria-hidden="true">
+          @for (s of stories(); track s.id; let i = $index) {
+            <span class="story-progress-track">
+              <span class="story-progress-fill"
+                [style.width.%]="i < (activeStoryIndex() ?? 0) ? 100 : (i === activeStoryIndex() ? storyProgress() : 0)"></span>
+            </span>
+          }
+        </div>
+        <div class="story-topbar">
+          <div class="story-topbar-left">
+            <span class="story-topbar-avatar">
+              @if (story.mediaTipo === 'video' && story.posterUrl) {
+                <img [src]="story.posterUrl" [alt]="story.title" />
+              } @else if (story.mediaTipo === 'video') {
+                <span class="story-topbar-avatar-fallback" aria-hidden="true">▶</span>
+              } @else {
+                <img [src]="story.image" [alt]="story.title" />
+              }
+            </span>
+            <span class="story-topbar-title">{{ story.title }}</span>
+            <span class="story-topbar-brand">Escolares</span>
+          </div>
+          <button type="button" class="story-close" (click)="closeStory()" aria-label="Cerrar">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+
+        <div class="story-media" (pointerdown)="pauseStory()" (pointerup)="resumeStory()" (pointerleave)="resumeStory()">
+          @if (story.mediaTipo === 'video') {
+            <video
+              #storyVideoEl
+              [src]="story.image"
+              class="story-media-img story-media-video"
+              playsinline
+              muted
+              autoplay
+              preload="auto"
+              (loadedmetadata)="onStoryVideoLoaded($event); onStoryVideoRef(storyVideoEl)"
+              (timeupdate)="onStoryVideoTimeUpdate($event)"
+              (ended)="onStoryVideoEnded()"
+              (playing)="onStoryVideoRef(storyVideoEl)"
+              (error)="onStoryVideoError($event)"
+            ></video>
+            @if (storyVideoError()) {
+              <div class="story-video-error" role="alert">
+                <strong>No se pudo reproducir el video</strong>
+                <span>Revisa que sea MP4/H.264 o WebM y que el archivo se haya subido correctamente.</span>
+              </div>
+            }
+          } @else {
+            <img [src]="story.image" [alt]="story.title" class="story-media-img" />
+          }
+        </div>
+
+        <div class="story-caption">
+          <p class="story-caption-eyebrow">Escolares</p>
+          <h3>{{ story.title }}</h3>
+          @if (story.link) {
+            <a class="story-cta" [routerLink]="story.link" (click)="closeStory()">
+              {{ story.linkLabel || 'Ver más' }}
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </a>
+          }
+        </div>
+
+        <button type="button" class="story-nav story-nav-prev" (click)="prevStory()" aria-label="Historia anterior">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button type="button" class="story-nav story-nav-next" (click)="nextStory()" aria-label="Historia siguiente">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+      </div>
+    </div>
+  }
 
   <main class="mobile-home-view">
     <section class="mobile-home-intro" aria-labelledby="mobile-home-title">
@@ -245,6 +363,38 @@
       </a>
     </section>
 
+    @if (stories().length > 0) {
+      <section class="mobile-stories-section" aria-labelledby="mobile-stories-title">
+        <div class="mobile-section-heading">
+          <h2 id="mobile-stories-title">Novedades rápidas</h2>
+        </div>
+        <div class="stories-strip stories-strip--mobile" role="list" aria-label="Historias de Escolares">
+          @for (story of stories(); track story.id; let i = $index) {
+            <button type="button" class="story-bubble" role="listitem" (click)="openStory(i)"
+              [class.seen]="isStorySeen(story.id)" [attr.aria-label]="'Abrir historia: ' + story.title">
+              <span class="story-ring">
+                <span class="story-avatar">
+                  @if (story.mediaTipo === 'video') {
+                    @if (story.posterUrl) {
+                      <img [src]="story.posterUrl" [alt]="story.title" loading="lazy" />
+                    } @else {
+                      <video [src]="story.image" muted playsinline preload="metadata"></video>
+                    }
+                    <span class="story-avatar-play" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                    </span>
+                  } @else {
+                    <img [src]="story.image" [alt]="story.title" loading="lazy" onerror="this.style.display='none'" />
+                  }
+                </span>
+              </span>
+              <span class="story-name">{{ story.title }}</span>
+            </button>
+          }
+        </div>
+      </section>
+    }
+
     @if (mobileCategories().length > 0) {
       <section class="mobile-category-section" aria-labelledby="mobile-category-title">
         <div class="mobile-section-heading">
@@ -272,8 +422,10 @@
 
         <div class="mobile-product-grid">
           @for (product of productosDestacados().slice(0, 6); track product.id) {
-            <a [routerLink]="['/products', product.id]" class="mobile-product-card">
-              @if (product.enOferta) {
+            <a [routerLink]="['/products', product.id]" class="mobile-product-card" [class.agotado-card]="isAgotado(product)">
+              @if (isAgotado(product)) {
+                <span class="mobile-product-badge agotado">Agotado</span>
+              } @else if (product.enOferta) {
                 <span class="mobile-product-badge">Oferta</span>
               }
               <img [src]="product.image" [alt]="product.title" loading="lazy" />

@@ -68,6 +68,7 @@ const DEFAULT_CATEGORIAS: MenuCategory[] = [
       { label: 'Líneas', route: 'lineas', permiso: 'lineas_gestionar' },
       { label: 'Ofertas', route: 'ofertas', permiso: 'ofertas_ver' },
       { label: 'Noticias', route: 'noticias', permiso: 'noticias_gestionar' },
+      { label: 'Historias', route: 'historias', permiso: 'noticias_gestionar' },
       { label: 'Manuales', route: 'manuales', permiso: 'manuales_ver' },
       { label: 'Redes Sociales', route: 'redes-sociales', permiso: 'redes_sociales_gestionar' },
     ],

@@ -1,0 +1,144 @@
+﻿<div class="admin-historias">
+  <div class="page-header">
+    <div>
+      <p class="eyebrow">Inicio / Web</p>
+      <h1>Historias</h1>
+      <p class="sub">Sube imágenes o videos cortos que se muestran entre “Productos recomendados” y la suscripción en la página de inicio.</p>
+    </div>
+  </div>
+
+  <div class="grid">
+    <section class="card form-card">
+      <h2>{{ editingId() ? 'Editar historia' : 'Nueva historia' }}</h2>
+
+      <div class="field">
+        <label for="htitulo">Título *</label>
+        <input id="htitulo" type="text" [(ngModel)]="form.titulo" name="titulo" placeholder="Ej: Ofertas de la semana" maxlength="60" />
+      </div>
+
+      <div class="field">
+        <label for="hfile">Imagen o video *</label>
+        <div class="upload-row">
+          <label class="file-btn" [class.busy]="uploading()">
+            <input id="hfile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime" (change)="onFileSelected($event)" [disabled]="uploading()" />
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4-4 4"/><path d="M4 20h16"/></svg>
+            {{ uploading() ? 'Subiendo...' : 'Subir archivo' }}
+          </label>
+          <span class="file-hint">{{ selectedFileName() || 'JPG/PNG/WebP o MP4/WebM (máx. 30MB)' }}</span>
+        </div>
+        @if (form.mediaUrl) {
+          <div class="preview">
+            @if (form.mediaTipo === 'video') {
+              <video [src]="resolveMediaUrl(form.mediaUrl)" controls playsinline preload="metadata"></video>
+            } @else {
+              <img [src]="resolveMediaUrl(form.mediaUrl)" alt="Vista previa" />
+            }
+            <span class="preview-meta">{{ form.mediaTipo === 'video' ? 'Video' : 'Imagen' }} cargada</span>
+          </div>
+        }
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="hlink">Enlace (opcional)</label>
+          <input id="hlink" type="text" [(ngModel)]="form.link" name="link" placeholder="/offers, /products, https://..." />
+        </div>
+        <div class="field">
+          <label for="hlinklabel">Texto del botón</label>
+          <input id="hlinklabel" type="text" [(ngModel)]="form.linkLabel" name="linkLabel" placeholder="Ver más" />
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="horden">Orden</label>
+          <input id="horden" type="number" [(ngModel)]="form.orden" name="orden" min="0" />
+        </div>
+        <div class="field">
+          <label for="hbg">Fondo del visor</label>
+          <select id="hbg" [(ngModel)]="form.bg" name="bg">
+            <option value="linear-gradient(135deg,#1d63c1,#4aace7)">Azul Escolares</option>
+            <option value="linear-gradient(135deg,#ff7a45,#c2410c)">Naranja</option>
+            <option value="linear-gradient(135deg,#2f9e5f,#7bc67b)">Verde</option>
+            <option value="linear-gradient(135deg,#f59e0b,#ea580c)">Ámbar</option>
+            <option value="linear-gradient(135deg,#334155,#0f172a)">Oscuro</option>
+            <option value="linear-gradient(135deg,#8134af,#dd2a7b)">Morado/Rosa</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="check-row">
+        <input type="checkbox" [(ngModel)]="form.activa" name="activa" />
+        <span>Activa (visible en la web)</span>
+      </label>
+
+      <div class="form-actions">
+        <button type="button" class="btn-primary" (click)="guardar()" [disabled]="saving() || uploading()">
+          {{ saving() ? 'Guardando...' : (editingId() ? 'Guardar cambios' : 'Crear historia') }}
+        </button>
+        @if (editingId()) {
+          <button type="button" class="btn-ghost" (click)="cancelarEdicion()">Cancelar</button>
+        }
+      </div>
+      <p class="form-note">Recomendación: video vertical 720×1280 (MP4/WebM), 5–10 s, &lt; 10MB. Imagen WebP/JPG optimizada.</p>
+    </section>
+
+    <section class="card list-card">
+      <div class="list-header">
+        <h2>Historias publicadas</h2>
+        <button type="button" class="btn-ghost small" (click)="load()">Actualizar</button>
+      </div>
+
+      @if (loading()) {
+        <p class="muted">Cargando...</p>
+      } @else if (error()) {
+        <p class="error-msg">{{ error() }}</p>
+      } @else if (historias().length === 0) {
+        <div class="empty">
+          <p>No hay historias todavía.</p>
+          <p class="muted">Crea la primera con el formulario. Si no hay historias, la sección no se mostrará en la home.</p>
+        </div>
+      } @else {
+        <div class="stories-list">
+          @for (h of historias(); track h.id) {
+            <article class="story-row" [class.inactive]="!h.activa">
+              <div class="story-thumb">
+                @if (h.mediaTipo === 'video') {
+                  <video [src]="resolveMediaUrl(h.mediaUrl)" muted playsinline preload="metadata"></video>
+                  <span class="thumb-badge">VIDEO</span>
+                } @else {
+                  <img [src]="resolveMediaUrl(h.mediaUrl)" [alt]="h.titulo" loading="lazy" />
+                }
+              </div>
+              <div class="story-info">
+                <div class="story-title-line">
+                  <strong>{{ h.titulo }}</strong>
+                  <span class="status" [class.on]="h.activa">{{ h.activa ? 'Activa' : 'Oculta' }}</span>
+                </div>
+                <p class="story-meta">
+                  Orden: {{ h.orden }}
+                  @if (h.link) { <span>· {{ h.link }}</span> }
+                </p>
+              </div>
+              <div class="story-actions">
+                <button type="button" class="icon-btn" (click)="toggleActiva(h)" [title]="h.activa ? 'Ocultar' : 'Activar'">
+                  @if (h.activa) {
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.7"/></svg>
+                  } @else {
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m3 3 18 18M10.6 10.7a2 2 0 1 0 2.8 2.8"/><path d="M9.5 5.1A11.4 11.4 0 0 1 12 4.8c6.5 0 10 7.2 10 7.2a15.6 15.6 0 0 1-3.8 4.7M6.2 6.3C2.8 8.2 2 12 2 12s3.5 7.2 10 7.2c1.3 0 2.5-.3 3.6-.7"/></svg>
+                  }
+                </button>
+                <button type="button" class="icon-btn" (click)="editar(h)" title="Editar">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                </button>
+                <button type="button" class="icon-btn danger" (click)="eliminar(h)" title="Eliminar">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M8 6V4h8v2M7 6l1 14h8l1-14"/><path d="M10 11v5m4-5v5"/></svg>
+                </button>
+              </div>
+            </article>
+          }
+        </div>
+      }
+    </section>
+  </div>
+</div>

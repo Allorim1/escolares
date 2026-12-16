@@ -198,6 +198,15 @@
     font-size: 0.68rem;
     font-weight: 700;
   }
+  .mobile-product-badge.agotado {
+    background: #374151;
+    color: #fff;
+  }
+  .mobile-product-card.agotado-card img,
+  .mobile-product-card.agotado-card h3,
+  .mobile-product-card.agotado-card .mobile-product-price {
+    opacity: 0.72;
+  }
   .mobile-product-info {
     display: flex;
     min-height: 112px;
@@ -314,3 +323,11 @@
     height: 150px;
   }
 }
+
+  /* Mobile stories strip */
+  .mobile-stories-section { margin-top: 1.5rem; }
+  .mobile-stories-section .mobile-section-heading { margin-bottom: 0.6rem; }
+.stories-strip--mobile { justify-content: flex-start; padding: .25rem 0 .5rem; gap: .9rem; }
+  .mobile-stories-section .story-bubble { width: 112px; }
+  .mobile-stories-section .story-ring { width: 104px; height: 104px; }
+  .mobile-stories-section .story-name { max-width: 112px; font-size: .8rem; }

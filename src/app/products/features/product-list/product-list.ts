@@ -443,6 +443,35 @@ import { NotificationService } from '../../../shared/data-access/notification.se
       height: 4px;
       background: linear-gradient(90deg, #e53935, #ff7043);
     }
+    .agotado-card {
+      border-color: #d7dde6 !important;
+    }
+    .agotado-card .card-img,
+    .agotado-card .card-title,
+    .agotado-card .card-text,
+    .agotado-card .card-price {
+      opacity: 0.72;
+    }
+    .agotado-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: #374151;
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      z-index: 10;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+    .btn-primary-cta:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
     .oferta-badge {
       position: absolute;
       top: 8px;
@@ -546,7 +575,14 @@ export default class ProductList implements OnInit, AfterViewInit, OnDestroy {
     return map;
   });
 
+  isAgotado(product: Product): boolean {
+    if (product.estado === 'agotado') return true;
+    const units = product.unidades ?? product.stock;
+    return typeof units === 'number' && units <= 0;
+  }
+
   addToCardFromCard(product: Product, sourceEl?: EventTarget | null) {
+    if (this.isAgotado(product)) return;
     this.flyToCart(sourceEl, product.image);
     this.cartState.add({ product, quantity: 1 });
     this.notificationService.success('Carrito', `${product.title} agregado al carrito`);
@@ -627,6 +663,7 @@ export default class ProductList implements OnInit, AfterViewInit, OnDestroy {
   }
 
   increaseCardQuantity(product: Product) {
+    if (this.isAgotado(product)) return;
     this.cartState.add({ product, quantity: 1 });
   }
 

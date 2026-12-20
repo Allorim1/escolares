@@ -137,10 +137,10 @@ interface HomeStory {
         justify-content: center;
         align-items: flex-start;
         text-align: left;
-        padding: clamp(1.5rem, 4vw, 3.5rem);
-        padding-left: max(1.5rem, calc((100vw - 1240px) / 2 + 1rem));
-        padding-right: max(1.5rem, calc((100vw - 1240px) / 2 + 1rem));
-        background: linear-gradient(90deg, rgba(16,42,82,.68) 0%, rgba(16,42,82,.42) 38%, rgba(16,42,82,.10) 68%, rgba(16,42,82,0) 100%);
+        padding: clamp(1.25rem, 4vw, 3.5rem);
+        padding-left: clamp(1.25rem, 4vw, 4rem);
+        padding-right: clamp(1.25rem, 4vw, 3.5rem);
+        background: linear-gradient(90deg, rgba(16,42,82,.72) 0%, rgba(16,42,82,.46) 34%, rgba(16,42,82,.12) 62%, rgba(16,42,82,0) 100%);
         color: #fff;
       }
       .hero-eyebrow {
@@ -153,7 +153,7 @@ interface HomeStory {
       }
       .hero-title {
         margin: 0;
-        max-width: 680px;
+        max-width: 620px;
         font-size: clamp(2rem, 4.6vw, 3.5rem);
         line-height: 1.1;
         font-weight: 800;
@@ -164,7 +164,7 @@ interface HomeStory {
       }
       .hero-subtitle {
         margin: 1rem 0 0;
-        max-width: 560px;
+        max-width: 520px;
         font-size: clamp(.95rem, 1.6vw, 1.1rem);
         line-height: 1.6;
         color: rgba(255,255,255,.92);
@@ -174,6 +174,7 @@ interface HomeStory {
         flex-wrap: wrap;
         gap: .75rem;
         margin-top: 1.5rem;
+        max-width: 520px;
       }
       .hero-btn {
         display: inline-flex;

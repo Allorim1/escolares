@@ -105,27 +105,27 @@ interface HomeStory {
 
       /* Hero */
       .hero-container {
-        width: 100%;
-        max-width: 1240px;
-        margin: 0 auto 3rem;
-        padding: 0 1rem;
+        width: calc(100% + 4rem);
+        max-width: none;
+        margin: 0 -2rem 3rem;
+        padding: 0;
         box-sizing: border-box;
       }
       .hero-banner {
         position: relative;
         width: 100%;
-        min-height: 360px;
-        max-height: 520px;
-        border-radius: 24px;
+        min-height: 420px;
+        max-height: 560px;
+        border-radius: 0;
         overflow: hidden;
-        box-shadow: 0 20px 50px rgba(23, 54, 95, 0.12);
+        box-shadow: none;
         background: #e9f2fb;
       }
       .hero-banner .main-banner {
         width: 100%;
         height: 100%;
-        min-height: 360px;
-        max-height: 520px;
+        min-height: 420px;
+        max-height: 560px;
         object-fit: cover;
         display: block;
       }
@@ -137,8 +137,10 @@ interface HomeStory {
         justify-content: center;
         align-items: flex-start;
         text-align: left;
-        padding: clamp(1.5rem, 4vw, 3.5rem);
-        background: linear-gradient(90deg, rgba(16,42,82,.72) 0%, rgba(16,42,82,.45) 42%, rgba(16,42,82,.08) 72%, rgba(16,42,82,0) 100%);
+        padding: clamp(1.25rem, 4vw, 3.5rem);
+        padding-left: clamp(1.25rem, 4vw, 4rem);
+        padding-right: clamp(1.25rem, 4vw, 3.5rem);
+        background: linear-gradient(90deg, rgba(16,42,82,.72) 0%, rgba(16,42,82,.46) 34%, rgba(16,42,82,.12) 62%, rgba(16,42,82,0) 100%);
         color: #fff;
       }
       .hero-eyebrow {
@@ -151,7 +153,7 @@ interface HomeStory {
       }
       .hero-title {
         margin: 0;
-        max-width: 680px;
+        max-width: 620px;
         font-size: clamp(2rem, 4.6vw, 3.5rem);
         line-height: 1.1;
         font-weight: 800;
@@ -162,7 +164,7 @@ interface HomeStory {
       }
       .hero-subtitle {
         margin: 1rem 0 0;
-        max-width: 560px;
+        max-width: 520px;
         font-size: clamp(.95rem, 1.6vw, 1.1rem);
         line-height: 1.6;
         color: rgba(255,255,255,.92);
@@ -172,6 +174,7 @@ interface HomeStory {
         flex-wrap: wrap;
         gap: .75rem;
         margin-top: 1.5rem;
+        max-width: 520px;
       }
       .hero-btn {
         display: inline-flex;
@@ -191,12 +194,17 @@ interface HomeStory {
       .hero-btn-secondary { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.45); backdrop-filter: blur(4px); }
       .hero-btn-secondary:hover { background: rgba(255,255,255,.2); }
       @media (max-width: 768px) {
-        .hero-container { padding: 0 .75rem; margin-bottom: 2.25rem; }
-        .hero-banner, .hero-banner .main-banner { min-height: 280px; max-height: 360px; border-radius: 18px; }
-        .hero-overlay { background: linear-gradient(180deg, rgba(16,42,82,.15) 0%, rgba(16,42,82,.35) 35%, rgba(16,42,82,.72) 100%); justify-content: flex-end; }
+        .hero-container { width: 100%; margin: 0 0 2.25rem; padding: 0; }
+        .hero-banner, .hero-banner .main-banner { min-height: 320px; max-height: 420px; border-radius: 0; }
+        .hero-overlay {
+          background: linear-gradient(180deg, rgba(16,42,82,.15) 0%, rgba(16,42,82,.35) 35%, rgba(16,42,82,.72) 100%);
+          justify-content: flex-end;
+          padding-left: 1.25rem;
+          padding-right: 1.25rem;
+        }
       }
       @media (max-width: 480px) {
-        .hero-container { padding: 0 .5rem; }
+        .hero-container { width: 100%; margin: 0 0 2rem; padding: 0; }
         .hero-banner, .hero-banner .main-banner { min-height: 320px; }
         .hero-actions { flex-direction: column; align-items: stretch; }
         .hero-btn { width: 100%; }

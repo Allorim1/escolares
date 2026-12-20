@@ -6,7 +6,7 @@ import { CurrencyService } from '../../../shared/data-access/currency.service';
   selector: 'app-cart-item',
   standalone: true,
   templateUrl: './cart-item.html',
-  styleUrls: ['./cart-item.css'],
+  styleUrls: ['./cart-item.css', './cart-item.responsive.css'],
 })
 export class CartItem {
   currencyService = inject(CurrencyService);

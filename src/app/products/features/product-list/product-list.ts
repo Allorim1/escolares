@@ -20,6 +20,7 @@ import { NotificationService } from '../../../shared/data-access/notification.se
   selector: 'app-product-list',
   imports: [RouterLink, FormsModule],
   templateUrl: './product-list.html',
+  styleUrls: ['./product-list.responsive.css'],
   styles: `
     .products-layout {
       display: flex;

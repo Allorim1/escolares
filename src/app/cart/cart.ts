@@ -63,7 +63,7 @@ const TRANSFERENCIA_INFO = {
   standalone: true,
   imports: [...CART_IMPORTS],
   templateUrl: './cart.html',
-  styleUrl: './cart.css',
+  styleUrls: ['./cart.css', './cart.responsive.css'],
 })
 export default class CartComponent implements AfterViewInit, OnDestroy {
    state = inject(CartStateService).state;

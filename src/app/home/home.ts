@@ -41,7 +41,7 @@ interface HomeStory {
   standalone: true,
   imports: [FormsModule, CommonModule, MarkdownPipe, RouterLink],
   templateUrl: './home.html',
-  styleUrls: ['./home.mobile-fixes.css'],
+  styleUrls: ['./home.responsive.css'],
   styles: [
     `
       .reveal-init {

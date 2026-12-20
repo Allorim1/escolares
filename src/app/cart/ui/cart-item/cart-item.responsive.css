@@ -1,0 +1,233 @@
+/* Cart item responsive rediseñado */
+:host {
+  display: block;
+}
+
+.cart-item {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  grid-template-areas:
+    'image details subtotal'
+    'image quantity actions';
+  align-items: center;
+  gap: 0.75rem 1rem;
+  background: #fff;
+  border: 1px solid #e2ebf5;
+  border-radius: 16px;
+  padding: 1rem;
+  box-shadow: 0 6px 18px rgba(23, 54, 95, 0.06);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.cart-item:hover {
+  box-shadow: 0 10px 24px rgba(23, 54, 95, 0.1);
+  transform: translateY(-2px);
+}
+
+.item-image {
+  grid-area: image;
+  width: 84px;
+  height: 84px;
+  border-radius: 12px;
+  object-fit: contain;
+  background: #f8fbff;
+  border: 1px solid #e8eef5;
+}
+
+.item-details {
+  grid-area: details;
+  min-width: 0;
+}
+
+.item-title {
+  margin: 0 0 0.3rem;
+  color: #263b56;
+  font-size: 0.98rem;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-price {
+  margin: 0;
+  color: #66798f;
+  font-size: 0.85rem;
+}
+
+.item-quantity {
+  grid-area: quantity;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.3rem;
+  border: 1px solid #dfe8f2;
+  border-radius: 10px;
+  background: #f8fbff;
+}
+
+.qty-btn {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #d8e4f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #17365f;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.qty-btn:hover:not(:disabled) {
+  border-color: #1d63c1;
+  background: #1d63c1;
+  color: #fff;
+}
+
+.qty-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.qty-value {
+  min-width: 28px;
+  text-align: center;
+  color: #17365f;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.item-subtotal {
+  grid-area: subtotal;
+  justify-self: end;
+  text-align: right;
+  color: #7b8ea4;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.item-subtotal span {
+  display: block;
+  margin-top: 0.15rem;
+  color: #1d63c1;
+  font-size: 1.05rem;
+  font-weight: 800;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.item-actions,
+.cart-item-actions {
+  grid-area: actions;
+  justify-self: end;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.save-later-btn,
+.remove-btn {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: #f4f8fc;
+  color: #7b8ea4;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.save-later-btn:hover {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.remove-btn:hover {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+@media (max-width: 768px) {
+  .cart-item {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'image details subtotal'
+      'image quantity actions';
+    gap: 0.55rem 0.75rem;
+    padding: 0.85rem;
+    border-radius: 14px;
+  }
+
+  .item-image {
+    width: 72px;
+    height: 72px;
+  }
+
+  .item-title {
+    font-size: 0.9rem;
+  }
+
+  .item-price {
+    font-size: 0.8rem;
+  }
+
+  .item-quantity {
+    padding: 0.25rem;
+    gap: 0.4rem;
+  }
+
+  .qty-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .save-later-btn,
+  .remove-btn {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+@media (max-width: 420px) {
+  .cart-item {
+    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-areas:
+      'image details'
+      'image subtotal'
+      'quantity quantity'
+      'actions actions';
+    align-items: start;
+  }
+
+  .item-image {
+    width: 64px;
+    height: 64px;
+  }
+
+  .item-subtotal {
+    justify-self: start;
+    text-align: left;
+  }
+
+  .item-quantity {
+    justify-self: stretch;
+    justify-content: space-between;
+  }
+
+  .item-actions,
+  .cart-item-actions {
+    justify-self: stretch;
+    justify-content: flex-end;
+  }
+}
